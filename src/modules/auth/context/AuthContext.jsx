@@ -5,6 +5,7 @@ import {
   selectBranchRequest,
   getMe
 } from "../services/authService";
+import { getMyRolePages } from "../../pages/services/pageService";
 
 export const AuthContext = createContext();
 
@@ -12,6 +13,32 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [branchSelection, setBranchSelection] = useState(null);
+  const [accessiblePages, setAccessiblePages] = useState([]);
+  const [pagesLoading, setPagesLoading] = useState(false);
+  const [pagesError, setPagesError] = useState("");
+
+  const loadAccessiblePages = async () => {
+    setPagesLoading(true);
+    setPagesError("");
+
+    try {
+      const pages = await getMyRolePages();
+      setAccessiblePages(pages);
+      return true;
+    } catch (error) {
+      console.error("Error cargando páginas asignadas al rol:", error);
+      setAccessiblePages([]);
+      const detail = error?.response?.data?.detail;
+      setPagesError(
+        typeof detail === "string"
+          ? detail
+          : "No fue posible cargar las páginas asignadas al rol."
+      );
+      return false;
+    } finally {
+      setPagesLoading(false);
+    }
+  };
 
   // ── Inicializar sesión ─────────────────────────────────────────
 
@@ -24,6 +51,7 @@ export function AuthProvider({ children }) {
 
         const data = await getMe();
         setUser(data);
+        await loadAccessiblePages();
 
       } catch {
         localStorage.removeItem("token");
@@ -67,6 +95,7 @@ export function AuthProvider({ children }) {
 
       const userData = await getMe();
       setUser(userData);
+      await loadAccessiblePages();
       if (userData.scope === "branch") {
         localStorage.setItem("branchId", JSON.stringify(userData.branch_id));
       }
@@ -99,6 +128,7 @@ export function AuthProvider({ children }) {
 
     const userData = await getMe();
     setUser(userData);
+    await loadAccessiblePages();
 
     return userData;
   };
@@ -111,6 +141,9 @@ export function AuthProvider({ children }) {
 
     setUser(null);
     setBranchSelection(null);
+    setAccessiblePages([]);
+    setPagesError("");
+    setPagesLoading(false);
   };
 
   // ── Roles y contexto ────────────────────────────────────────────
@@ -134,6 +167,10 @@ export function AuthProvider({ children }) {
       value={{
         user,
         loading,
+        accessiblePages,
+        pagesLoading,
+        pagesError,
+        refreshAccessiblePages: loadAccessiblePages,
 
         login,
         selectBranch,

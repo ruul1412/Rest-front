@@ -28,6 +28,20 @@ const API_ROUTES = {
     assign          : (id) => `${BASE}/permissions/users/${id}/assign`,
     revoke          : (id) => `${BASE}/permissions/users/${id}/revoke`,
   },
+
+  // ── Pages and role access ────────────────────────────────────────────────
+  pages: {
+    list   : `${BASE}/pages`,
+    create : `${BASE}/pages`,
+    detail : (id) => `${BASE}/pages/${id}`,
+    update : (id) => `${BASE}/pages/${id}`,
+    delete : (id) => `${BASE}/pages/${id}`,
+  },
+  rolePages: {
+    mine   : `${BASE}/role-pages/me`,
+    byRole : (roleCode) => `${BASE}/role-pages/${encodeURIComponent(roleCode)}`,
+    update : (roleCode) => `${BASE}/role-pages/${encodeURIComponent(roleCode)}`,
+  },
  
   // ── Categories ────────────────────────────────────────────────────────────
   categories: {

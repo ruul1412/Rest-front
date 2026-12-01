@@ -1,21 +1,90 @@
 import { useState } from "react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "../../../../modules/auth/hook/useAuth";
-import {sidebarMenu} from "../../../config/sidebarMenu"
-import { FaBars, FaTimes } from "react-icons/fa";
+import { PAGE_COMPONENTS } from "../../../../modules/pages/config/pageComponents";
+import { sidebarMenu } from "../../../config/sidebarMenu";
+import {
+  FaBars,
+  FaTimes,
+  FaLaptop,
+  FaTable,
+  FaNewspaper,
+  FaUser,
+  FaBook,
+  FaShoppingCart,
+  FaChartBar,
+  FaCashRegister,
+  FaTags,
+  FaBuilding,
+} from "react-icons/fa";
+
+const ICONS = {
+  laptop: FaLaptop,
+  table: FaTable,
+  newspaper: FaNewspaper,
+  user: FaUser,
+  book: FaBook,
+  cart: FaShoppingCart,
+  chart: FaChartBar,
+  cash_register: FaCashRegister,
+  tags: FaTags,
+  building: FaBuilding,
+};
+
+const normalizePage = (page) => {
+  const Icon = ICONS[page.icon];
+
+  return {
+    label: page.label ?? page.name,
+    path: page.path,
+    scope: page.scope,
+    icon: Icon ? <Icon /> : null,
+    isActive: page.is_active !== false,
+  };
+};
 
 export default function Sidebar() {
-  const { user } = useAuth();
+  const { user, accessiblePages, pagesError } = useAuth();
   const [collapseShow, setCollapseShow] = useState(false);
 
   const scope = user?.scope;
   const roleCode = user?.role_code;
 
-  const visibleItems = sidebarMenu.filter(
-    (item) =>
-      item.scope === scope &&
-      item.roles.includes(roleCode)
-  );
+  const visibleItems = pagesError
+    ? sidebarMenu.filter(
+        (item) =>
+          item.scope === scope &&
+          item.roles.includes(roleCode)
+      )
+    : accessiblePages
+        .filter(
+          (page) =>
+            page.scope === scope &&
+            page.is_active !== false &&
+            PAGE_COMPONENTS[page.component_key]
+        )
+        .map(normalizePage)
+        .filter((page) => page.label && page.path);
+  const managementItems = [
+    ...(scope === "platform" && roleCode === "super_admin"
+      ? [{
+          label: "Páginas",
+          path: "/admin/pages",
+          icon: <FaNewspaper />,
+        }]
+      : []),
+    ...(
+      (scope === "branch" && roleCode === "admin") ||
+      (scope === "platform" && roleCode === "super_admin")
+        ? [{
+            label: "Páginas por rol",
+            path: "/admin/role-pages",
+            icon: <FaUser />,
+          }]
+        : []
+    ),
+  ];
+  const menuItems = [...visibleItems, ...managementItems];
 
   return (
     <>
@@ -84,9 +153,15 @@ export default function Sidebar() {
               </div>
             )}
 
+            {pagesError && (
+              <p className="mb-3 text-xs text-amber-700" role="status">
+                No se pudo cargar el menú por rol; se muestra el menú anterior.
+              </p>
+            )}
+
             {/* Menú mobile */}
             <ul className="flex flex-col list-none">
-              {visibleItems.map((item) => (
+              {menuItems.map((item) => (
                 <li key={item.path}>
                   <NavLink
                     to={item.path}
@@ -139,9 +214,15 @@ export default function Sidebar() {
             </div>
           )}
 
+          {pagesError && (
+            <p className="mb-3 text-xs text-amber-700" role="status">
+              No se pudo cargar el menú por rol; se muestra el menú anterior.
+            </p>
+          )}
+
           {/* Opciones del menú */}
           <ul className="flex flex-col list-none md:min-w-full">
-            {visibleItems.map((item) => (
+            {menuItems.map((item) => (
               <li key={item.path}>
                 <NavLink
                   to={item.path}
