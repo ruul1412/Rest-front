@@ -84,7 +84,7 @@ const isCrudMutation = (config) => {
   const path = getRequestPath(config);
 
   const crudModules =
-    "tables|categories|products|menu|orders|payments|companies|branches|users";
+    "tables|categories|products|menu|orders|payments|companies|branches|users|pages|role-pages";
 
   return (
     ["post", "put", "patch", "delete"].includes(method) &&

@@ -11,6 +11,9 @@ import { useAuth } from "../../modules/auth/hook/useAuth";
 import LoginPage from "../../modules/auth/pages/LoginPage";
 import SelectBranchPage from "../../modules/auth/pages/SelectBranchPage";
 import NotAuthorized from "../../modules/auth/pages/NotAuthorized";
+import PagesPage from "../../modules/pages/pages/PagesPage";
+import RolePagesPage from "../../modules/pages/pages/RolePagesPage";
+import { PAGE_COMPONENTS } from "../../modules/pages/config/pageComponents";
 
 import DashboardPage from "../../modules/admin/pages/DashboardPage";
 import TablesPage from "../../modules/tables/pages/TablesPage";
@@ -29,7 +32,7 @@ const SUPER_ADMIN = "super_admin";
 
 // Redirige según el usuario autenticado
 function DefaultRedirect() {
-  const { user, loading } = useAuth();
+  const { user, loading, accessiblePages, pagesError } = useAuth();
 
   if (loading) {
     return (
@@ -43,21 +46,85 @@ function DefaultRedirect() {
     return <Navigate to="/auth/login" replace />;
   }
 
-  if (
-    user.scope === "platform" &&
-    user.role_code === SUPER_ADMIN
-  ) {
-    return <Navigate to="/platform/dashboard" replace />;
+  if (pagesError) {
+    if (user.scope === "platform" && user.role_code === SUPER_ADMIN) {
+      return <Navigate to="/platform/dashboard" replace />;
+    }
+
+    if (user.scope === "branch") {
+      return <Navigate to="/dashboard" replace />;
+    }
   }
 
-  if (user.scope === "branch") {
-    return <Navigate to="/dashboard" replace />;
+  const pages = accessiblePages.filter(
+    (page) => page.scope === user.scope && page.is_active !== false
+  );
+  const preferredPath =
+    user.scope === "platform" ? "/platform/dashboard" : "/dashboard";
+  const firstPath =
+    pages.find((page) => page.path === preferredPath)?.path ??
+    pages[0]?.path;
+
+  if (firstPath) {
+    return <Navigate to={firstPath} replace />;
   }
 
   return <Navigate to="/not-authorized" replace />;
 }
 
+function PagesCrudRoute({ children }) {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <p className="text-gray-500">Cargando...</p>
+      </div>
+    );
+  }
+
+  const canManagePages =
+    user?.scope === "platform" && user?.role_code === SUPER_ADMIN;
+
+  return canManagePages
+    ? children
+    : <Navigate to="/not-authorized" replace />;
+}
+
+function RolePagesAdminRoute({ children }) {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <p className="text-gray-500">Cargando...</p>
+      </div>
+    );
+  }
+
+  const canAssignRolePages =
+    (user?.scope === "branch" && user?.role_code === ROLES.ADMIN) ||
+    (user?.scope === "platform" && user?.role_code === SUPER_ADMIN);
+
+  return canAssignRolePages
+    ? children
+    : <Navigate to="/not-authorized" replace />;
+}
+
 export default function AppRoutes() {
+  const { accessiblePages, pagesError } = useAuth();
+  const dynamicPages = pagesError
+    ? []
+    : accessiblePages.filter(
+        (page) =>
+          PAGE_COMPONENTS[page.component_key] &&
+          typeof page.path === "string" &&
+          page.path.startsWith("/") &&
+          ["platform", "branch"].includes(page.scope) &&
+          page.is_active !== false &&
+          !["/admin/pages", "/admin/role-pages"].includes(page.path)
+      );
+
   return (
     <Routes>
       {/* AUTENTICACIÓN */}
@@ -78,6 +145,31 @@ export default function AppRoutes() {
       {/* REDIRECCIÓN INICIAL */}
       <Route path="/" element={<DefaultRedirect />} />
 
+      {/* RUTAS DE NEGOCIO RESUELTAS DESDE LAS PÁGINAS ASIGNADAS AL ROL */}
+      <Route
+        element={
+          <PrivateRoute>
+            <DashboardLayout />
+          </PrivateRoute>
+        }
+      >
+        {dynamicPages.map((page) => {
+          const PageComponent = PAGE_COMPONENTS[page.component_key];
+
+          return (
+            <Route
+              key={`${page.id}-${page.path}`}
+              path={page.path}
+              element={
+                <PrivateRoute scope={page.scope} pagePath={page.path}>
+                  <PageComponent />
+                </PrivateRoute>
+              }
+            />
+          );
+        })}
+      </Route>
+
       {/* PANEL SUPER ADMIN */}
       <Route
         element={
@@ -91,18 +183,30 @@ export default function AppRoutes() {
       >
         <Route
           path="/platform/dashboard"
-          element={<SuperAdminDashboardPage />}
+          element={
+            <PrivateRoute pagePath="/platform/dashboard">
+              <SuperAdminDashboardPage />
+            </PrivateRoute>
+          }
         />
 
         <Route
           path="/platform/companies"
-          element={<CompaniesPage />}
+          element={
+            <PrivateRoute pagePath="/platform/companies">
+              <CompaniesPage />
+            </PrivateRoute>
+          }
         />
 
         {/* Sucursales de una empresa */}
         <Route
           path="/platform/companies/:companyId/branches"
-          element={<BranchesPage />}
+          element={
+            <PrivateRoute pagePermissionPath="/platform/companies">
+              <BranchesPage />
+            </PrivateRoute>
+          }
         />
 
         {/* Compatibilidad con ruta anterior */}
@@ -116,7 +220,11 @@ export default function AppRoutes() {
         {/* Usuarios de plataforma */}
         <Route
           path="/platform/users"
-          element={<UsersPage />}
+          element={
+            <PrivateRoute pagePath="/platform/users">
+              <UsersPage />
+            </PrivateRoute>
+          }
         />
       </Route>
 
@@ -131,7 +239,10 @@ export default function AppRoutes() {
         <Route
           path="/dashboard"
           element={
-            <PrivateRoute roles={BRANCH_ROLES}>
+            <PrivateRoute
+              roles={BRANCH_ROLES}
+              pagePath="/dashboard"
+            >
               <DashboardPage />
             </PrivateRoute>
           }
@@ -142,6 +253,7 @@ export default function AppRoutes() {
           element={
             <PrivateRoute
               roles={[ROLES.ADMIN, ROLES.MESERO, ROLES.CAJERO]}
+              pagePath="/tables"
             >
               <TablesPage />
             </PrivateRoute>
@@ -151,7 +263,7 @@ export default function AppRoutes() {
         <Route
           path="/categories"
           element={
-            <PrivateRoute roles={[ROLES.ADMIN]}>
+            <PrivateRoute roles={[ROLES.ADMIN]} pagePath="/categories">
               <CategoriesPage />
             </PrivateRoute>
           }
@@ -160,7 +272,7 @@ export default function AppRoutes() {
         <Route
           path="/products"
           element={
-            <PrivateRoute roles={[ROLES.ADMIN]}>
+            <PrivateRoute roles={[ROLES.ADMIN]} pagePath="/products">
               <ProductsPage />
             </PrivateRoute>
           }
@@ -171,6 +283,7 @@ export default function AppRoutes() {
           element={
             <PrivateRoute
               roles={[ROLES.ADMIN, ROLES.COCINA]}
+              pagePath="/menu"
             >
               <MenuPage />
             </PrivateRoute>
@@ -180,7 +293,7 @@ export default function AppRoutes() {
         <Route
           path="/orders"
           element={
-            <PrivateRoute roles={BRANCH_ROLES}>
+            <PrivateRoute roles={BRANCH_ROLES} pagePath="/orders">
               <OrdersPage />
             </PrivateRoute>
           }
@@ -191,6 +304,7 @@ export default function AppRoutes() {
           element={
             <PrivateRoute
               roles={[ROLES.ADMIN, ROLES.CAJERO]}
+              pagePath="/payments"
             >
               <PaymentsPage />
             </PrivateRoute>
@@ -201,9 +315,34 @@ export default function AppRoutes() {
         <Route
           path="/users"
           element={
-            <PrivateRoute roles={[ROLES.ADMIN]}>
+            <PrivateRoute roles={[ROLES.ADMIN]} pagePath="/users">
               <UsersPage />
             </PrivateRoute>
+          }
+        />
+      </Route>
+
+      <Route
+        element={
+          <PrivateRoute>
+            <DashboardLayout />
+          </PrivateRoute>
+        }
+      >
+        <Route
+          path="/admin/pages"
+          element={
+            <PagesCrudRoute>
+              <PagesPage />
+            </PagesCrudRoute>
+          }
+        />
+        <Route
+          path="/admin/role-pages"
+          element={
+            <RolePagesAdminRoute>
+              <RolePagesPage />
+            </RolePagesAdminRoute>
           }
         />
       </Route>

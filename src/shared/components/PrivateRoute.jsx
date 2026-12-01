@@ -1,13 +1,15 @@
 
-import { Navigate, useLocation } from "react-router-dom";
+import { Navigate, useLocation, matchPath } from "react-router-dom";
 import { useAuth } from "../../modules/auth/hook/useAuth";
 
 export default function PrivateRoute({
   children,
   roles = [],
   scope,
+  pagePath,
+  pagePermissionPath,
 }) {
-  const { user, loading } = useAuth();
+  const { user, loading, accessiblePages, pagesError } = useAuth();
   
   const location = useLocation();
 
@@ -42,9 +44,24 @@ export default function PrivateRoute({
       return <Navigate to="/not-authorized" replace />;
     }
 
-    if (!roles.includes(user.role_code)) {
+    if ((!pagePath || pagesError) && !roles.includes(user.role_code)) {
       return <Navigate to="/not-authorized" replace />;
     }
   }
+
+  const requiredPagePath = pagePermissionPath ?? pagePath;
+
+  if (
+    requiredPagePath &&
+    !pagesError &&
+    !accessiblePages.some(
+      (page) =>
+        typeof page.path === "string" &&
+        matchPath(page.path, requiredPagePath)
+    )
+  ) {
+    return <Navigate to="/not-authorized" replace />;
+  }
+
   return children;
 }
