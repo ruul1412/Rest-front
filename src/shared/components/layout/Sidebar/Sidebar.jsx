@@ -74,7 +74,7 @@ export default function Sidebar() {
         }]
       : []),
     ...(
-      (scope === "branch" && roleCode === "admin") ||
+      // (scope === "branch" && roleCode === "admin") ||
       (scope === "platform" && roleCode === "super_admin")
         ? [{
             label: "Páginas por rol",

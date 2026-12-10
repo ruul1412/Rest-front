@@ -9,7 +9,11 @@ const STATUS_STYLES = {
   entregado:  { bg: "bg-gray-50",   text: "text-gray-500",   border: "border-gray-200",   label: "Entregado"  },
   cancelado:  { bg: "bg-red-50",    text: "text-red-400",    border: "border-red-200",    label: "Cancelado"  },
 };
-
+function formatQuantity(value) {
+  return Number(value ?? 0).toLocaleString("es-PE", {
+    maximumFractionDigits: 3,
+  });
+}
 function OrderRow({ order, canCook, canDeliver, userRoleCode, onChangeStatus }) {
   const { confirm } = useCrudPopup();
   const st          = STATUS_STYLES[order.status] ?? STATUS_STYLES.pendiente;
@@ -51,44 +55,78 @@ function OrderRow({ order, canCook, canDeliver, userRoleCode, onChangeStatus }) 
 
       {/* Items — excluye lógica de total en canceladas */}
       <div className="space-y-1 pt-1 border-t border-black/5">
-        {(order.items ?? []).map(item => (
-          <div key={item.id} className="space-y-0.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs text-gray-700">
-                <span className="w-5 h-5 bg-white rounded-md border border-black/10 flex items-center justify-center font-bold text-gray-600 shrink-0">
-                  {item.quantity}
-                </span>
-                <span className={item.is_free ? "text-gray-400" : "font-medium"}>
-                  {item.product_name}
-                  {item.variant_name && <span className="text-gray-400"> ({item.variant_name})</span>}
-                </span>
-                {item.is_free && (
-                  <span className="text-green-600 text-xs bg-green-50 px-1.5 py-0.5 rounded-md border border-green-100">gratis</span>
-                )}
-                {item.notes && <span className="text-gray-400 italic">· {item.notes}</span>}
-              </div>
-              {!item.is_free && (
-                <span className="text-xs font-semibold text-gray-700 shrink-0">
-                  S/ {Number(item.subtotal).toFixed(2)}
-                </span>
-              )}
-            </div>
+       {(order.items ?? []).map(item => (
+  <div key={item.id} className="space-y-1 py-1">
 
-            {/* Adicionales del item — vienen anidados en item.children */}
-            {(item.children ?? []).map(child => (
-              <div key={child.id} className="flex items-center justify-between pl-7">
-                <div className="flex items-center gap-1.5 text-[11px] text-gray-500">
-                  <span className="text-gray-400">+</span>
-                  <span>x{child.quantity} {child.product_name}</span>
-                  {child.notes && <span className="text-gray-400 italic">· {child.notes}</span>}
-                </div>
-                <span className="text-[11px] font-medium text-gray-500 shrink-0">
-                  S/ {Number(child.subtotal).toFixed(2)}
-                </span>
-              </div>
-            ))}
-          </div>
-        ))}
+    <div className="flex items-start justify-between gap-2">
+
+      <div className="flex items-start gap-2 min-w-0 flex-1">
+
+        {/* CANTIDAD */}
+        <span className="min-w-6 px-1 h-5 bg-white rounded-md border border-black/10 flex items-center justify-center font-bold text-gray-600 text-xs shrink-0">
+          {formatQuantity(item.quantity)}
+        </span>
+
+        {/* PRODUCTO Y ETIQUETAS */}
+        <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+
+          <span className={`text-xs break-words ${
+            item.is_free
+              ? "text-gray-400"
+              : "font-medium text-gray-700"
+          }`}>
+            {item.product_name}
+
+            {item.variant_name && (
+              <span className="text-gray-400">
+                {" "}({item.variant_name})
+              </span>
+            )}
+          </span>
+
+          {item.is_free && (
+            <span className="text-green-600 text-[10px] bg-green-50 px-1.5 py-0.5 rounded-md border border-green-100 shrink-0">
+              Gratis
+            </span>
+          )}
+
+        </div>
+      </div>
+
+      {/* SUBTOTAL */}
+      {!item.is_free && (
+        <span className="text-xs font-semibold text-gray-700 shrink-0">
+          S/ {Number(item.subtotal).toFixed(2)}
+        </span>
+      )}
+
+    </div>
+
+    {/* NOTAS */}
+    {item.notes && (
+      <p className="text-[11px] text-gray-400 italic pl-8">
+        · {item.notes}
+      </p>
+    )}
+
+    {/* ADICIONALES */}
+    {(item.children ?? []).map(child => (
+      <div
+        key={child.id}
+        className="flex items-center justify-between gap-2 pl-8"
+      >
+        <span className="text-[11px] text-gray-500">
+          + {formatQuantity(child.quantity)} {child.product_name}
+        </span>
+
+        <span className="text-[11px] font-medium text-gray-500 shrink-0">
+          S/ {Number(child.subtotal).toFixed(2)}
+        </span>
+      </div>
+    ))}
+
+  </div>
+))}
 
         {/* Descartables si los hay */}
         {order.disposables_qty > 0 && (

@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
-import { getMenus, createMenu, updateMenu, deleteMenu, addSlot, updateSlot, deleteSlot, addEntry, deleteEntry } from "../services/menuService";
+import { getMenus, createMenu, updateMenu, deleteMenu, addSlot, 
+  updateEntry,
+  updateSlot, deleteSlot, addEntry, deleteEntry } from "../services/menuService";
 import { getProducts } from "../../products/services/productService";
 
 export function useMenu() {
@@ -73,10 +75,17 @@ export function useMenu() {
     await load(page, pageSize);
   };
 
+  const editEntry = async (entryId, data) => {
+    await updateEntry(entryId, data);
+    await load(page, pageSize);
+  };
   const removeEntry = async (entryId) => {
     await deleteEntry(entryId);
     await load(page, pageSize);
   };
 
-  return { menus, products, loading, page, pageSize, total, setPage, setPageSize, create, update, remove, createSlot, editSlot, removeSlot, createEntry, removeEntry };
+  return { menus, products, loading, page, pageSize, total,
+     setPage, setPageSize, create, update, remove, 
+     createSlot, editSlot, removeSlot, editEntry,
+     createEntry, removeEntry };
 }
