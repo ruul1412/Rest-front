@@ -26,3 +26,8 @@ export const getSalesByCategory = async (dateFrom, dateTo) =>
 
 export const getSalesTrend = async (dateFrom, dateTo) =>
   (await api.get("/reports/sales-trend", { params: { date_from: dateFrom, date_to: dateTo } })).data;
+
+export const getPaymentsReport = async (dateFrom, dateTo) =>
+  (await api.get("/reports/payments", {
+    params: { date_from: dateFrom, date_to: dateTo },
+  })).data;

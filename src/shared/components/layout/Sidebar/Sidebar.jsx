@@ -73,16 +73,13 @@ export default function Sidebar() {
           icon: <FaNewspaper />,
         }]
       : []),
-    ...(
-      (scope === "branch" && roleCode === "admin") ||
-      (scope === "platform" && roleCode === "super_admin")
-        ? [{
-            label: "Páginas por rol",
-            path: "/admin/role-pages",
-            icon: <FaUser />,
-          }]
-        : []
-    ),
+    ...(scope === "platform" && roleCode === "super_admin"
+      ? [{
+          label: "Páginas por rol",
+          path: "/admin/role-pages",
+          icon: <FaUser />,
+        }]
+      : []),
   ];
   const menuItems = [...visibleItems, ...managementItems];
 
