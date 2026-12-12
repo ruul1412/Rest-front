@@ -7,7 +7,25 @@ import { useCrudPopup } from "../../../shared/hooks/useCrudPopup";
 
 export default function MenuPage() {
   const { confirm } = useCrudPopup();
-  const { menus, products, loading, create, update, remove, createSlot, removeSlot, createEntry, removeEntry, page, pageSize, total, setPage, setPageSize } = useMenu();
+  const {
+  menus,
+  products,
+  loading,
+  create,
+  update,
+  remove,
+  createSlot,
+  editSlot,
+  removeSlot,
+  createEntry,
+  editEntry,
+  removeEntry,
+  page,
+  pageSize,
+  total,
+  setPage,
+  setPageSize,
+} = useMenu();
   const [createOpen, setCreateOpen] = useState(false);
   const [detailMenu, setDetailMenu] = useState(null);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -132,8 +150,10 @@ export default function MenuPage() {
           products={products}
           onClose={() => setDetailMenu(null)}
           onAddSlot={createSlot}
+          onEditSlot={editSlot}
           onRemoveSlot={removeSlot}
           onAddEntry={createEntry}
+          onEditEntry={editEntry}
           onRemoveEntry={removeEntry}
         />
       )}

@@ -11,7 +11,6 @@ export default function GroupModal({ table, tables, onSave, onClose }) {
   const [error,   setError]   = useState("");
 
   const freeTables = tables.filter(t => t.status === "libre");
-  const isLlevar   = !tableId;
 
   const handleSave = async () => {
     if (!customerName.trim()) { setError("El nombre es requerido"); return; }

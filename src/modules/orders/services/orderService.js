@@ -10,3 +10,8 @@ export const cancelGroup  = async (id)           => (await api.patch(`/orders/gr
 // ── Órdenes ───────────────────────────────────────────────────────────────────
 export const createOrder       = async (groupId, data) => (await api.post(`/orders/groups/${groupId}/orders`, data)).data;
 export const updateOrderStatus = async (id, status)    => (await api.patch(`/orders/${id}/status`, { status })).data;
+
+// ── Catálogo de productos ─────────────────────────────────────
+
+export const getOrderCatalog = async () =>
+  (await api.get("/orders/catalog")).data;

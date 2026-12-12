@@ -1,196 +1,497 @@
+
 import { useState, useEffect } from "react";
-import { X, Plus, Trash2 } from "lucide-react";
+import { X, Package } from "lucide-react";
+
+import { getProductRoles } from "../services/productService";
 
 const EMPTY = {
-  name: "", sale_price: "", cost_price: "",
-  category_id: "", type_id: "", stock: "", image_url: ""
+  name: "",
+  sale_price: "",
+  cost_price: "",
+  category_id: "",
+  type_id: "",
+  image_url: "",
+  is_active: true,
+  role_code: "",
 };
 
-export default function ProductModal({ product, categories, productTypes, onSave, onClose, onAddVariant, onEditVariant, onRemoveVariant }) {
-  const [form,    setForm]    = useState(EMPTY);
-  const [saving,  setSaving]  = useState(false);
-  const [error,   setError]   = useState("");
-  const [tab,     setTab]     = useState("general"); // "general" | "variantes"
+const PRODUCT_ROLES = [
+  {
+    code: "MENU_MAIN",
+    name: "Plato principal",
+    description: "Producto que participa como segundo del menú diario.",
+  },
+  {
+    code: "MENU_ENTRY",
+    name: "Entrada",
+    description: "Producto que se ofrece como entrada del menú.",
+  },
+  {
+    code: "ADD_ON",
+    name: "Adicional",
+    description: "Producto que se ofrece como adicional.",
+  },
+];
 
-  // Variante nueva
-  const [newVariant, setNewVariant] = useState({ name: "", price: "", orden_num: 1 });
+export default function ProductModal({
+  product,
+  categories,
+  productTypes,
+  onSave,
+  onClose,
+}) {
+  const [form, setForm] = useState(EMPTY);
+  const [saving, setSaving] = useState(false);
+  const [loadingRoles, setLoadingRoles] = useState(false);
+  const [error, setError] = useState("");
 
-  const isBebida = productTypes.find(t => t.id === form.type_id)?.code === "bebida";
+  // TIPO DE PRODUCTO SELECCIONADO
+
+  const selectedType = productTypes.find(
+    (type) => type.id === form.type_id
+  );
+
+  const isVariantProduct = selectedType?.code === "variants";
+
+  // INICIALIZAR FORMULARIO Y CARGAR ROL
 
   useEffect(() => {
-    if (product) {
+    let active = true;
+
+    const initialize = async () => {
+      setError("");
+
+      if (!product) {
+        setForm({ ...EMPTY });
+        return;
+      }
+
       setForm({
-        name:        product.name        ?? "",
-        sale_price:  product.sale_price  ?? "",
-        cost_price:  product.cost_price  ?? "",
+        name: product.name ?? "",
+        sale_price: product.sale_price ?? "",
+        cost_price: product.cost_price ?? "",
         category_id: product.category_id ?? "",
-        type_id:     product.type_id     ?? "",
-        stock:       product.stock       ?? "",
-        image_url:   product.image_url   ?? "",
+        type_id: product.type_id ?? "",
+        image_url: product.image_url ?? "",
+        is_active: product.is_active ?? true,
+        role_code: "",
       });
-    }
+
+      setLoadingRoles(true);
+
+      try {
+        const roles = await getProductRoles(product.id);
+
+        if (active) {
+          setForm((current) => ({
+            ...current,
+            role_code: roles?.[0]?.code ?? "",
+          }));
+        }
+      } catch (error) {
+        console.error("Error al cargar roles:", error);
+
+        if (active) {
+          setError(
+            error.response?.data?.detail ||
+            "No se pudo cargar la clasificación del producto"
+          );
+        }
+      } finally {
+        if (active) {
+          setLoadingRoles(false);
+        }
+      }
+    };
+
+    initialize();
+
+    return () => {
+      active = false;
+    };
   }, [product]);
 
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  // ACTUALIZAR CAMPOS
+
+  const set = (key, value) => {
+    setForm((current) => ({
+      ...current,
+      [key]: value,
+    }));
+  };
+
+  // GUARDAR PRODUCTO
 
   const handleSave = async () => {
-    if (!form.name || !form.sale_price || !form.category_id || !form.type_id) {
-      setError("Nombre, precio, categoría y tipo son requeridos"); return;
+    setError("");
+
+    if (
+      !form.name.trim() ||
+      !form.category_id ||
+      !form.type_id
+    ) {
+      setError("Nombre, categoría y tipo son obligatorios");
+      return;
     }
+
+    if (!selectedType) {
+      setError("Selecciona un tipo de producto válido");
+      return;
+    }
+
+    const requiresPrice = selectedType.code !== "variants";
+
+    if (
+      requiresPrice &&
+      (
+        form.sale_price === "" ||
+        !Number.isFinite(Number(form.sale_price)) ||
+        Number(form.sale_price) < 0
+      )
+    ) {
+      setError("Ingresa un precio de venta válido");
+      return;
+    }
+
+    if (
+      form.cost_price !== "" &&
+      (
+        !Number.isFinite(Number(form.cost_price)) ||
+        Number(form.cost_price) < 0
+      )
+    ) {
+      setError("Ingresa un precio de costo válido");
+      return;
+    }
+
     setSaving(true);
+
     try {
-      await onSave({
-        name:        form.name,
-        sale_price:  Number(form.sale_price),
-        cost_price:  form.cost_price ? Number(form.cost_price) : null,
+      const productData = {
+        name: form.name.trim(),
+
+        sale_price: requiresPrice
+          ? Number(form.sale_price)
+          : null,
+
+        cost_price: form.cost_price !== ""
+          ? Number(form.cost_price)
+          : null,
+
         category_id: form.category_id,
-        type_id:     form.type_id,
-        stock:       form.stock ? Number(form.stock) : null,
-        image_url:   form.image_url || null,
-      });
-    } catch { setError("Error al guardar"); }
-    finally   { setSaving(false); }
+        type_id: form.type_id,
+
+        image_url: form.image_url.trim() || null,
+
+        is_active: form.is_active,
+      };
+
+      // El segundo argumento es el único rol seleccionado.
+      // El componente padre se encarga de sincronizarlo
+      // después de crear o actualizar el producto.
+      await onSave(productData, form.role_code || null);
+
+    } catch (error) {
+      setError(
+        error.response?.data?.detail ||
+        error.message ||
+        "No se pudo guardar el producto"
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleAddVariant = async () => {
-    if (!newVariant.name || !newVariant.price) return;
-    await onAddVariant(product.id, {
-      name:      newVariant.name,
-      price:     Number(newVariant.price),
-      orden_num: Number(newVariant.orden_num),
-    });
-    setNewVariant({ name: "", price: "", orden_num: (product?.variants?.length ?? 0) + 2 });
-  };
+  const inputCls =
+    "w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400";
 
-  const inputCls = "w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400";
+  // RENDER
 
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] flex flex-col">
 
-        {/* Header */}
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-xl max-h-[90vh] flex flex-col">
+
+        {/* HEADER */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 shrink-0">
-          <h3 className="text-lg font-bold text-gray-800">
-            {product ? "Editar producto" : "Nuevo producto"}
-          </h3>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X size={20} /></button>
+          <div>
+            <h3 className="text-lg font-bold text-gray-800">
+              {product ? "Editar producto" : "Nuevo producto"}
+            </h3>
+
+            {product && (
+              <p className="text-xs text-gray-400 mt-1">
+                {product.name}
+              </p>
+            )}
+          </div>
+
+          <button
+            onClick={onClose}
+            className="text-gray-400 hover:text-gray-600"
+            title="Cerrar"
+          >
+            <X size={20} />
+          </button>
         </div>
 
-        {/* Tabs — solo si estamos editando una bebida */}
-        {product && isBebida && (
-          <div className="flex border-b border-gray-100 shrink-0">
-            {["general", "variantes"].map(t => (
-              <button key={t} onClick={() => setTab(t)}
-                className={`px-6 py-2.5 text-sm font-medium capitalize transition border-b-2 ${
-                  tab === t ? "border-orange-500 text-orange-600" : "border-transparent text-gray-400 hover:text-gray-600"
-                }`}>
-                {t}
-              </button>
-            ))}
+        {/* FORMULARIO */}
+        <div className="p-6 overflow-y-auto flex-1 space-y-4">
+
+          {/* ERROR */}
+          {error && (
+            <p className="text-red-500 text-xs bg-red-50 px-3 py-2 rounded-xl">
+              {error}
+            </p>
+          )}
+
+          {/* NOMBRE */}
+          <div>
+            <label className="text-xs font-semibold text-gray-500 uppercase mb-1 block">
+              Nombre
+            </label>
+
+            <input
+              className={inputCls}
+              value={form.name}
+              onChange={(e) => set("name", e.target.value)}
+              placeholder="Ingrese nombre del producto"
+            />
           </div>
-        )}
 
-        <div className="p-6 overflow-y-auto flex-1">
-          {error && <p className="text-red-500 text-xs mb-4 bg-red-50 px-3 py-2 rounded-xl">{error}</p>}
+          {/* CATEGORÍA */}
+          <div>
+            <label className="text-xs font-semibold text-gray-500 uppercase mb-1 block">
+              Categoría
+            </label>
 
-          {/* TAB GENERAL */}
-          {tab === "general" && (
-            <div className="space-y-4">
-              {/* <div>
-                <label className="text-xs font-semibold text-gray-500 uppercase mb-1 block">Nombre</label>
-                <input className={inputCls} value={form.name} onChange={e => set("name", e.target.value)} placeholder="Ej: Trucha frita" />
-              </div> */}
+            <select
+              className={inputCls}
+              value={form.category_id}
+              onChange={(e) => set("category_id", e.target.value)}
+            >
+              <option value="">
+                Selecciona categoría
+              </option>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                <label className="text-xs font-semibold text-gray-500 uppercase mb-1 block">Nombre</label>
-                <input className={inputCls} value={form.name} onChange={e => set("name", e.target.value)} placeholder="Ej: Trucha frita" />
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* TIPO DE PRODUCTO */}
+          <div>
+            <label className="text-xs font-semibold text-gray-500 uppercase mb-1 block">
+              Tipo de producto
+            </label>
+
+            <select
+              className={inputCls}
+              value={form.type_id}
+              onChange={(e) => set("type_id", e.target.value)}
+            >
+              <option value="">
+                Selecciona tipo
+              </option>
+
+              {productTypes.map((type) => (
+                <option key={type.id} value={type.id}>
+                  {type.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* PRECIO SEGÚN TIPO */}
+          {isVariantProduct ? (
+            <div className="bg-blue-50 border border-blue-100 rounded-xl p-4">
+              <div className="flex gap-2 items-center text-blue-700">
+                <Package size={18} />
+
+                <span className="text-sm font-semibold">
+                  Producto con variantes
+                </span>
               </div>
-                <div>
-                  <label className="text-xs font-semibold text-gray-500 uppercase mb-1 block">Precio venta (S/)</label>
-                  <input className={inputCls} type="number" min="0" step="0.10" value={form.sale_price} onChange={e => set("sale_price", e.target.value)} placeholder="0.00" />
-                </div>
-                {/* <div>
-                  <label className="text-xs font-semibold text-gray-500 uppercase mb-1 block">Precio costo (S/)</label>
-                  <input className={inputCls} type="number" min="0" step="0.10" value={form.cost_price} onChange={e => set("cost_price", e.target.value)} placeholder="0.00" />
-                </div> */}
-              </div>
 
-              <div>
-                <label className="text-xs font-semibold text-gray-500 uppercase mb-1 block">Categoría</label>
-                <select className={inputCls} value={form.category_id} onChange={e => set("category_id", e.target.value)}>
-                  <option value="">Selecciona categoría</option>
-                  {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-              </div>
+              <p className="text-xs text-blue-600 mt-2">
+                El precio y el stock se configurarán individualmente para cada presentación.
+              </p>
+            </div>
+          ) : (
+            <div>
+              <label className="text-xs font-semibold text-gray-500 uppercase mb-1 block">
+                Precio de venta (S/)
+              </label>
 
-              <div>
-                <label className="text-xs font-semibold text-gray-500 uppercase mb-1 block">Tipo de producto</label>
-                <select className={inputCls} value={form.type_id} onChange={e => set("type_id", e.target.value)}>
-                  <option value="">Selecciona tipo</option>
-                  {productTypes.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-                </select>
-              </div>
-
-              {/* <div>
-                <label className="text-xs font-semibold text-gray-500 uppercase mb-1 block">Stock (opcional)</label>
-                <input className={inputCls} type="number" min="0" value={form.stock} onChange={e => set("stock", e.target.value)} placeholder="Dejar vacío si no aplica" />
-              </div> */}
+              <input
+                className={inputCls}
+                type="number"
+                min="0"
+                step="0.10"
+                value={form.sale_price}
+                onChange={(e) => set("sale_price", e.target.value)}
+                placeholder="0.00"
+              />
             </div>
           )}
 
-          {/* TAB VARIANTES */}
-          {tab === "variantes" && product && (
-            <div className="space-y-4">
-              {/* Lista variantes existentes */}
-              {(product.variants ?? []).length === 0 ? (
-                <p className="text-sm text-gray-400 text-center py-4">Sin variantes aún</p>
-              ) : (
-                <div className="space-y-2">
-                  {product.variants.map(v => (
-                    <div key={v.id} className="flex items-center gap-3 bg-gray-50 rounded-xl px-4 py-2.5">
-                      <span className="flex-1 text-sm font-medium text-gray-700">{v.name}</span>
-                      <span className="text-sm text-orange-600 font-semibold">S/ {Number(v.price).toFixed(2)}</span>
-                      <button onClick={() => onRemoveVariant(v.id)} className="text-red-400 hover:text-red-600 transition">
-                        <Trash2 size={14} />
-                      </button>
+          {/* PRECIO DE COSTO */}
+          <div>
+            <label className="text-xs font-semibold text-gray-500 uppercase mb-1 block">
+              Precio de costo (S/)
+            </label>
+
+            <input
+              className={inputCls}
+              type="number"
+              min="0"
+              step="0.10"
+              value={form.cost_price}
+              onChange={(e) => set("cost_price", e.target.value)}
+              placeholder="Opcional"
+            />
+          </div>
+
+          {/* IMAGEN */}
+          <div>
+            <label className="text-xs font-semibold text-gray-500 uppercase mb-1 block">
+              Imagen URL
+            </label>
+
+            <input
+              className={inputCls}
+              value={form.image_url}
+              onChange={(e) => set("image_url", e.target.value)}
+              placeholder="https://..."
+            />
+          </div>
+
+          {/* CLASIFICACIÓN DEL PRODUCTO */}
+          <div className="border border-gray-100 rounded-xl p-4 space-y-3">
+            <div>
+              <label className="text-xs font-semibold text-gray-500 uppercase block">
+                Clasificación del producto
+              </label>
+
+              <p className="text-xs text-gray-400 mt-1">
+                Selecciona como máximo un rol para este producto.
+              </p>
+            </div>
+
+            {loadingRoles ? (
+              <p className="text-xs text-gray-400">
+                Cargando clasificación...
+              </p>
+            ) : (
+              <div className="space-y-3">
+
+                {/* SIN ROL */}
+                <label className="flex items-start gap-3 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="product_role"
+                    checked={form.role_code === ""}
+                    onChange={() => set("role_code", "")}
+                    className="mt-1 accent-orange-500"
+                  />
+
+                  <div>
+                    <p className="text-sm font-medium text-gray-700">
+                      Sin clasificación
+                    </p>
+
+                    <p className="text-xs text-gray-400">
+                      Producto que no participa en los roles del menú diario.
+                    </p>
+                  </div>
+                </label>
+
+                {PRODUCT_ROLES.map((role) => (
+                  <label
+                    key={role.code}
+                    className="flex items-start gap-3 cursor-pointer"
+                  >
+                    <input
+                      type="radio"
+                      name="product_role"
+                      checked={form.role_code === role.code}
+                      onChange={() => set("role_code", role.code)}
+                      className="mt-1 accent-orange-500"
+                    />
+
+                    <div>
+                      <p className="text-sm font-medium text-gray-700">
+                        {role.name}
+                      </p>
+
+                      <p className="text-xs text-gray-400">
+                        {role.description}
+                      </p>
+
+                      <p className="text-[10px] text-gray-400 mt-0.5">
+                        {role.code}
+                      </p>
                     </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Agregar variante */}
-              <div className="border-t border-gray-100 pt-4">
-                <p className="text-xs font-semibold text-gray-500 uppercase mb-3">Agregar variante</p>
-                <div className="grid grid-cols-3 gap-2">
-                  <input className={inputCls} placeholder="Nombre (Ej: Litro)" value={newVariant.name}
-                    onChange={e => setNewVariant(v => ({ ...v, name: e.target.value }))} />
-                  <input className={inputCls} type="number" placeholder="Precio" value={newVariant.price}
-                    onChange={e => setNewVariant(v => ({ ...v, price: e.target.value }))} />
-                  <input className={inputCls} type="number" placeholder="Orden" value={newVariant.orden_num}
-                    onChange={e => setNewVariant(v => ({ ...v, orden_num: e.target.value }))} />
-                </div>
-                <button onClick={handleAddVariant}
-                  className="mt-3 flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white px-4 py-2 rounded-xl text-sm font-medium transition">
-                  <Plus size={14} /> Agregar
-                </button>
+                  </label>
+                ))}
               </div>
-            </div>
-          )}
+            )}
+          </div>
+
+          {/* ESTADO */}
+          <div className="border border-gray-100 rounded-xl p-4">
+            <label className="text-xs font-semibold text-gray-500 uppercase block mb-3">
+              Estado del producto
+            </label>
+
+            <label className="flex items-center justify-between cursor-pointer">
+              <div>
+                <p className="text-sm font-medium text-gray-700">
+                  Producto activo
+                </p>
+
+                <p className="text-xs text-gray-400 mt-1">
+                  {form.is_active
+                    ? "El producto está habilitado en el catálogo."
+                    : "El producto está inactivo y no debería ofrecerse."}
+                </p>
+              </div>
+
+              <input
+                type="checkbox"
+                checked={form.is_active}
+                onChange={(e) => set("is_active", e.target.checked)}
+                className="w-5 h-5 accent-orange-500 cursor-pointer"
+              />
+            </label>
+          </div>
+
         </div>
 
-        {/* Footer */}
-        {tab === "general" && (
-          <div className="flex gap-3 px-6 py-4 border-t border-gray-100 shrink-0">
-            <button onClick={onClose} className="flex-1 py-2.5 rounded-xl border border-gray-200 text-sm text-gray-600 hover:bg-gray-50 transition">
-              Cancelar
-            </button>
-            <button onClick={handleSave} disabled={saving}
-              className="flex-1 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-medium transition disabled:opacity-60">
-              {saving ? "Guardando..." : "Guardar"}
-            </button>
-          </div>
-        )}
+        {/* FOOTER */}
+        <div className="flex gap-3 px-6 py-4 border-t border-gray-100 shrink-0">
+
+          <button
+            onClick={onClose}
+            disabled={saving}
+            className="flex-1 py-2.5 rounded-xl border border-gray-200 text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-60"
+          >
+            Cancelar
+          </button>
+
+          <button
+            onClick={handleSave}
+            disabled={saving || loadingRoles}
+            className="flex-1 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-medium disabled:opacity-60"
+          >
+            {saving ? "Guardando..." : "Guardar"}
+          </button>
+
+        </div>
+
       </div>
     </div>
   );
