@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from "react";
 
 import {
   getCategories,
+  getProductTypes,
   createCategory,
   updateCategory,
   changeCategoryStatus,
@@ -10,71 +11,81 @@ import {
 
 export function useCategories() {
   const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [productTypes, setProductTypes] = useState([]);
 
+  const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [total, setTotal] = useState(0);
 
-  const load = useCallback(async (nextPage, nextPageSize) => {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+
+  const load = useCallback(async (targetPage = page) => {
     setLoading(true);
-    setError("");
+    setError(null);
 
     try {
-      let payload = await getCategories(nextPage, nextPageSize);
+      const result = await getCategories(targetPage, pageSize);
 
-      if (
-        payload.items.length === 0 &&
-        nextPage > 1 &&
-        payload.total <= (nextPage - 1) * nextPageSize
-      ) {
-        payload = await getCategories(nextPage - 1, nextPageSize);
+      if (result.items.length === 0 && targetPage > 1) {
+        return await load(targetPage - 1);
       }
 
-      setCategories(payload.items ?? []);
-      setTotal(Number(payload.total ?? payload.items?.length ?? 0));
-      setPage(Number(payload.page ?? nextPage));
-      setPageSize(Number(payload.page_size ?? nextPageSize));
-
-      return payload;
-    } catch (e) {
-      console.error("Error al cargar categorías:", e);
-      setError("No se pudieron cargar las categorías.");
-      throw e;
+      setCategories(result.items);
+      setTotal(result.total);
+      setPage(result.page);
+      setPageSize(result.page_size);
+    } catch (err) {
+      setError(err.response?.data?.detail || "Error al cargar categorías");
+      throw err;
     } finally {
       setLoading(false);
+    }
+  }, [page, pageSize]);
+
+  const loadProductTypes = useCallback(async () => {
+    try {
+      const result = await getProductTypes();
+      setProductTypes(Array.isArray(result) ? result : []);
+    } catch (err) {
+      setError(
+        err.response?.data?.detail || "Error al cargar tipos de producto"
+      );
+      throw err;
     }
   }, []);
 
   useEffect(() => {
-    load(page, pageSize).catch(() => {});
-  }, [page, pageSize, load]);
+    load();
+    loadProductTypes();
+  }, [load, loadProductTypes]);
 
   const create = async (data) => {
     await createCategory(data);
-    await load(1, pageSize);
+    await load(1);
   };
 
   const update = async (id, data) => {
     await updateCategory(id, data);
-    await load(page, pageSize);
+    await load(page);
   };
 
   const changeStatus = async (id, isActive) => {
     await changeCategoryStatus(id, isActive);
-    await load(page, pageSize);
+    await load(page);
   };
 
   return {
     categories,
-    loading,
-    error,
+    productTypes,
+    total,
     page,
     pageSize,
-    total,
+    loading,
+    error,
     setPage,
     setPageSize,
+    load,
     create,
     update,
     changeStatus,

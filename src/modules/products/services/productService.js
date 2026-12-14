@@ -2,7 +2,9 @@
 import api from "../../../shared/services/apiClient";
 import { normalizePagedResponse } from "../../../shared/services/normalizePagedResponse";
 
+// -----------------------------------------
 // PRODUCTOS
+// -----------------------------------------
 
 export const getProducts = async (
   page = 1,
@@ -42,7 +44,9 @@ export const deleteProduct = async (id) =>
   (await api.delete(`/products/${id}`)).data;
 
 
+// -----------------------------------------
 // VARIANTES
+// -----------------------------------------
 
 export const getVariants = async (productId) =>
   (await api.get(`/products/${productId}/variants`)).data;
@@ -51,18 +55,23 @@ export const createVariant = async (productId, data) =>
   (await api.post(`/products/${productId}/variants`, data)).data;
 
 export const updateVariant = async (productId, variantId, data) =>
-  (await api.put(`/products/${productId}/variants/${variantId}`, data)).data;
+  (
+    await api.put(
+      `/products/${productId}/variants/${variantId}`,
+      data
+    )
+  ).data;
 
 export const deleteVariant = async (productId, variantId) =>
-  (await api.delete(`/products/${productId}/variants/${variantId}`)).data;
+  (
+    await api.delete(
+      `/products/${productId}/variants/${variantId}`
+    )
+  ).data;
 
 export const restoreVariant = async (productId, variantId) =>
-  (await api.patch(`/products/${productId}/variants/${variantId}/restore`)).data;
-
-export const getProductRoles = async (productId) =>
-  (await api.get(`/products/${productId}/roles`)).data;
-
-export const syncProductRoles = async (productId, roleCodes) =>
-  (await api.put(`/products/${productId}/roles`, {
-    role_codes: roleCodes,
-  })).data;
+  (
+    await api.patch(
+      `/products/${productId}/variants/${variantId}/restore`
+    )
+  ).data;

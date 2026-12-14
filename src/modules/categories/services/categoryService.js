@@ -4,10 +4,7 @@ import { normalizePagedResponse } from "../../../shared/services/normalizePagedR
 
 export const getCategories = async (page = 1, pageSize = 10) => {
   const res = await api.get("/categories", {
-    params: {
-      page,
-      page_size: pageSize,
-    },
+    params: { page, page_size: pageSize },
     preserveResponseEnvelope: true,
   });
 
@@ -24,8 +21,10 @@ export const updateCategory = async (id, data) =>
   (await api.put(`/categories/${id}`, data)).data;
 
 export const changeCategoryStatus = async (id, isActive) =>
-  (
-    await api.patch(`/categories/${id}/status`, {
-      is_active: isActive,
-    })
-  ).data;
+  (await api.patch(`/categories/${id}/status`, {
+    is_active: isActive,
+  })).data;
+
+// Catálogo global de tipos de producto
+export const getProductTypes = async () =>
+  (await api.get("/product-types")).data;

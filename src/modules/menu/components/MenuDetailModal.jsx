@@ -45,16 +45,24 @@ export default function MenuDetailModal({
   const [addingEntry, setAddingEntry] = useState(false);
   const [entryError, setEntryError] = useState("");
 
+  // -----------------------------------------
+  // PRODUCTOS SEGÚN CONFIGURACIÓN DE CATEGORÍA
+  // -----------------------------------------
+
   const menuProducts = products.filter(
-    (p) => p.roles?.some((role) => role.code === "MENU_MAIN")
+    (p) => p.category?.menu_role === "MAIN"
   );
 
   const entryProducts = products.filter(
-    (p) => p.roles?.some((role) => role.code === "MENU_ENTRY")
+    (p) => p.category?.menu_role === "ENTRY"
   );
 
   const inputCls =
     "w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400";
+
+  // -----------------------------------------
+  // PLATOS PRINCIPALES
+  // -----------------------------------------
 
   const resetSlotForm = () => {
     setSlotForm({
@@ -77,9 +85,10 @@ export default function MenuDetailModal({
       product_id: slot.product_id,
       menu_price: String(slot.menu_price),
       has_stock: slot.has_stock,
-      stock_start: slot.stock_start != null
-        ? String(slot.stock_start)
-        : "",
+      stock_start:
+        slot.stock_start != null
+          ? String(slot.stock_start)
+          : "",
       order_num: slot.order_num,
       is_available: slot.is_available,
     });
@@ -108,10 +117,7 @@ export default function MenuDetailModal({
       return;
     }
 
-    if (
-      !Number.isInteger(orderNum) ||
-      orderNum < 1
-    ) {
+    if (!Number.isInteger(orderNum) || orderNum < 1) {
       setSlotError("El orden debe ser un número entero mayor a cero.");
       return;
     }
@@ -164,79 +170,86 @@ export default function MenuDetailModal({
     }
   };
 
- const resetEntryForm = () => {
-  setEntryForm({
-    product_id: "",
-    order_num: (menu.entries?.length ?? 0) + 1,
-    is_active: true,
-  });
+  // -----------------------------------------
+  // ENTRADAS
+  // -----------------------------------------
 
-  setEditingEntryId(null);
-  setEntryError("");
-};
+  const resetEntryForm = () => {
+    setEntryForm({
+      product_id: "",
+      order_num: (menu.entries?.length ?? 0) + 1,
+      is_active: true,
+    });
 
-const handleEditEntry = (entry) => {
-  setEditingEntryId(entry.id);
+    setEditingEntryId(null);
+    setEntryError("");
+  };
 
-  setEntryForm({
-    product_id: entry.product_id,
-    order_num: entry.order_num,
-    is_active: entry.is_active,
-  });
+  const handleEditEntry = (entry) => {
+    setEditingEntryId(entry.id);
 
-  setEntryError("");
-  setTab("entries");
-};
+    setEntryForm({
+      product_id: entry.product_id,
+      order_num: entry.order_num,
+      is_active: entry.is_active,
+    });
 
-const handleSaveEntry = async () => {
-  setEntryError("");
+    setEntryError("");
+    setTab("entries");
+  };
 
-  const orderNum = Number(entryForm.order_num);
+  const handleSaveEntry = async () => {
+    setEntryError("");
 
-  if (!editingEntryId && !entryForm.product_id) {
-    setEntryError("Selecciona una entrada.");
-    return;
-  }
+    const orderNum = Number(entryForm.order_num);
 
-  if (!Number.isInteger(orderNum) || orderNum < 1) {
-    setEntryError("El orden debe ser un número entero mayor a cero.");
-    return;
-  }
-
-  setAddingEntry(true);
-
-  try {
-    if (editingEntryId) {
-      await onEditEntry(editingEntryId, {
-        order_num: orderNum,
-        is_active: entryForm.is_active,
-      });
-    } else {
-      await onAddEntry(menu.id, {
-        product_id: entryForm.product_id,
-        order_num: orderNum,
-      });
+    if (!editingEntryId && !entryForm.product_id) {
+      setEntryError("Selecciona una entrada.");
+      return;
     }
 
-    resetEntryForm();
-  } catch (error) {
-    setEntryError(
-      error.response?.data?.detail ||
-      (editingEntryId
-        ? "No se pudo actualizar la entrada."
-        : "No se pudo agregar la entrada.")
-    );
-  } finally {
-    setAddingEntry(false);
-  }
-};
+    if (!Number.isInteger(orderNum) || orderNum < 1) {
+      setEntryError("El orden debe ser un número entero mayor a cero.");
+      return;
+    }
 
+    setAddingEntry(true);
+
+    try {
+      if (editingEntryId) {
+        await onEditEntry(editingEntryId, {
+          order_num: orderNum,
+          is_active: entryForm.is_active,
+        });
+      } else {
+        await onAddEntry(menu.id, {
+          product_id: entryForm.product_id,
+          order_num: orderNum,
+        });
+      }
+
+      resetEntryForm();
+    } catch (error) {
+      setEntryError(
+        error.response?.data?.detail ||
+        (editingEntryId
+          ? "No se pudo actualizar la entrada."
+          : "No se pudo agregar la entrada.")
+      );
+    } finally {
+      setAddingEntry(false);
+    }
+  };
+
+  // -----------------------------------------
+  // RENDER
+  // -----------------------------------------
 
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] flex flex-col">
 
-        {/* Header */}
+        {/* HEADER */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 shrink-0">
           <div>
             <h3 className="text-lg font-bold text-gray-800">
@@ -255,7 +268,7 @@ const handleSaveEntry = async () => {
           </button>
         </div>
 
-        {/* Tabs */}
+        {/* TABS */}
         <div className="flex border-b border-gray-100 shrink-0">
           {[
             {
@@ -350,7 +363,7 @@ const handleSaveEntry = async () => {
                 ))
               )}
 
-              {/* FORMULARIO */}
+              {/* FORMULARIO DE PLATOS */}
               <div className="border-t border-gray-100 pt-4 space-y-3">
                 <p className="text-xs font-semibold text-gray-500 uppercase">
                   {editingSlotId
@@ -375,6 +388,7 @@ const handleSaveEntry = async () => {
                     disabled={!!editingSlotId}
                     onChange={(e) => {
                       const productId = e.target.value;
+
                       const selected = menuProducts.find(
                         (p) => p.id === productId
                       );
@@ -389,7 +403,9 @@ const handleSaveEntry = async () => {
                       }));
                     }}
                   >
-                    <option value="">Selecciona plato principal</option>
+                    <option value="">
+                      Selecciona plato principal
+                    </option>
 
                     {menuProducts.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -400,7 +416,7 @@ const handleSaveEntry = async () => {
 
                   {menuProducts.length === 0 && (
                     <p className="text-xs text-gray-400 mt-1">
-                      No hay productos con el rol MENU_MAIN.
+                      No hay productos en categorías configuradas como platos principales.
                     </p>
                   )}
                 </div>
@@ -562,157 +578,166 @@ const handleSaveEntry = async () => {
                   Sin entradas agregadas
                 </p>
               ) : (
-               menu.entries.map((entry) => (
-  <div
-    key={entry.id}
-    className="flex items-center gap-3 bg-gray-50 rounded-xl px-4 py-3"
-  >
-    <div className="flex-1 min-w-0">
-      <p className="text-sm font-medium text-gray-800">
-        {entry.product_name}
-      </p>
+                menu.entries.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="flex items-center gap-3 bg-gray-50 rounded-xl px-4 py-3"
+                  >
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-gray-800">
+                        {entry.product_name}
+                      </p>
 
-      <p className="text-xs text-gray-400 mt-1">
-        Orden: {entry.order_num}
-      </p>
+                      <p className="text-xs text-gray-400 mt-1">
+                        Orden: {entry.order_num}
+                      </p>
 
-      <span
-        className={`inline-block mt-1 text-xs font-medium ${
-          entry.is_active
-            ? "text-green-600"
-            : "text-red-500"
-        }`}
-      >
-        {entry.is_active ? "Activa" : "Inactiva"}
-      </span>
-    </div>
+                      <span
+                        className={`inline-block mt-1 text-xs font-medium ${
+                          entry.is_active
+                            ? "text-green-600"
+                            : "text-red-500"
+                        }`}
+                      >
+                        {entry.is_active ? "Activa" : "Inactiva"}
+                      </span>
+                    </div>
 
-    <button
-      onClick={() => handleEditEntry(entry)}
-      className="text-blue-400 hover:text-blue-600 transition"
-      title="Editar entrada"
-    >
-      <Pencil size={14} />
-    </button>
+                    <button
+                      onClick={() => handleEditEntry(entry)}
+                      className="text-blue-400 hover:text-blue-600 transition"
+                      title="Editar entrada"
+                    >
+                      <Pencil size={14} />
+                    </button>
 
-    <button
-      onClick={() => onRemoveEntry(entry.id)}
-      className="text-red-400 hover:text-red-600 transition"
-      title="Eliminar entrada"
-    >
-      <Trash2 size={14} />
-    </button>
-  </div>
-))
+                    <button
+                      onClick={() => onRemoveEntry(entry.id)}
+                      className="text-red-400 hover:text-red-600 transition"
+                      title="Eliminar entrada"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))
               )}
 
               {/* FORMULARIO DE ENTRADAS */}
-             <div className="border-t border-gray-100 pt-4 space-y-3">
-  <p className="text-xs font-semibold text-gray-500 uppercase">
-    {editingEntryId ? "Editar entrada" : "Agregar entrada"}
-  </p>
+              <div className="border-t border-gray-100 pt-4 space-y-3">
+                <p className="text-xs font-semibold text-gray-500 uppercase">
+                  {editingEntryId ? "Editar entrada" : "Agregar entrada"}
+                </p>
 
-  {entryError && (
-    <p className="text-xs text-red-600 bg-red-50 rounded-lg px-3 py-2">
-      {entryError}
-    </p>
-  )}
+                {entryError && (
+                  <p className="text-xs text-red-600 bg-red-50 rounded-lg px-3 py-2">
+                    {entryError}
+                  </p>
+                )}
 
-  <div>
-    <label className="text-xs text-gray-500 mb-1 block">
-      Producto
-    </label>
+                <div>
+                  <label className="text-xs text-gray-500 mb-1 block">
+                    Producto
+                  </label>
 
-    <select
-      className={inputCls}
-      value={entryForm.product_id}
-      disabled={!!editingEntryId}
-      onChange={(e) =>
-        setEntryForm((f) => ({
-          ...f,
-          product_id: e.target.value,
-        }))
-      }
-    >
-      <option value="">Selecciona entrada</option>
+                  <select
+                    className={inputCls}
+                    value={entryForm.product_id}
+                    disabled={!!editingEntryId}
+                    onChange={(e) =>
+                      setEntryForm((f) => ({
+                        ...f,
+                        product_id: e.target.value,
+                      }))
+                    }
+                  >
+                    <option value="">
+                      Selecciona entrada
+                    </option>
 
-      {entryProducts.map((p) => (
-        <option key={p.id} value={p.id}>
-          {p.name}
-        </option>
-      ))}
-    </select>
+                    {entryProducts.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
 
-    {entryProducts.length === 0 && (
-      <p className="text-xs text-gray-400 mt-1">
-        No hay productos con el rol MENU_ENTRY.
-      </p>
-    )}
-  </div>
+                  {entryProducts.length === 0 && (
+                    <p className="text-xs text-gray-400 mt-1">
+                      No hay productos en categorías configuradas como entradas.
+                    </p>
+                  )}
+                </div>
 
-  <div>
-    <label className="text-xs text-gray-500 mb-1 block">
-      Orden de presentación
-    </label>
+                <div>
+                  <label className="text-xs text-gray-500 mb-1 block">
+                    Orden de presentación
+                  </label>
 
-    <input
-      className={inputCls}
-      type="number"
-      min="1"
-      step="1"
-      value={entryForm.order_num}
-      onChange={(e) =>
-        setEntryForm((f) => ({
-          ...f,
-          order_num: e.target.value,
-        }))
-      }
-    />
-  </div>
+                  <input
+                    className={inputCls}
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={entryForm.order_num}
+                    onChange={(e) =>
+                      setEntryForm((f) => ({
+                        ...f,
+                        order_num: e.target.value,
+                      }))
+                    }
+                  />
+                </div>
 
-  {editingEntryId && (
-    <label className="flex items-center gap-2 text-sm text-gray-600">
-      <input
-        type="checkbox"
-        checked={entryForm.is_active}
-        onChange={(e) =>
-          setEntryForm((f) => ({
-            ...f,
-            is_active: e.target.checked,
-          }))
-        }
-        className="w-4 h-4 accent-orange-500"
-      />
-      Entrada activa para pedidos
-    </label>
-  )}
+                {editingEntryId && (
+                  <label className="flex items-center gap-2 text-sm text-gray-600">
+                    <input
+                      type="checkbox"
+                      checked={entryForm.is_active}
+                      onChange={(e) =>
+                        setEntryForm((f) => ({
+                          ...f,
+                          is_active: e.target.checked,
+                        }))
+                      }
+                      className="w-4 h-4 accent-orange-500"
+                    />
+                    Entrada activa para pedidos
+                  </label>
+                )}
 
-  <div className="flex items-center gap-2">
-    <button
-      onClick={handleSaveEntry}
-      disabled={addingEntry || (!editingEntryId && entryProducts.length === 0)}
-      className="flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white px-4 py-2 rounded-xl text-sm font-medium transition disabled:opacity-60"
-    >
-      {editingEntryId ? <Pencil size={14} /> : <Plus size={14} />}
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={handleSaveEntry}
+                    disabled={
+                      addingEntry ||
+                      (!editingEntryId && entryProducts.length === 0)
+                    }
+                    className="flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white px-4 py-2 rounded-xl text-sm font-medium transition disabled:opacity-60"
+                  >
+                    {editingEntryId ? (
+                      <Pencil size={14} />
+                    ) : (
+                      <Plus size={14} />
+                    )}
 
-      {addingEntry
-        ? "Guardando..."
-        : editingEntryId
-          ? "Guardar cambios"
-          : "Agregar entrada"}
-    </button>
+                    {addingEntry
+                      ? "Guardando..."
+                      : editingEntryId
+                        ? "Guardar cambios"
+                        : "Agregar entrada"}
+                  </button>
 
-    {editingEntryId && (
-      <button
-        onClick={resetEntryForm}
-        disabled={addingEntry}
-        className="px-4 py-2 rounded-xl border border-gray-200 text-gray-600 hover:bg-gray-50 text-sm"
-      >
-        Cancelar
-      </button>
-    )}
-  </div>
-</div>
+                  {editingEntryId && (
+                    <button
+                      onClick={resetEntryForm}
+                      disabled={addingEntry}
+                      className="px-4 py-2 rounded-xl border border-gray-200 text-gray-600 hover:bg-gray-50 text-sm"
+                    >
+                      Cancelar
+                    </button>
+                  )}
+                </div>
+              </div>
             </>
           )}
         </div>
