@@ -2,114 +2,59 @@
 import { useState, useEffect } from "react";
 import { X, Package } from "lucide-react";
 
-import { getProductRoles } from "../services/productService";
-
 const EMPTY = {
   name: "",
   sale_price: "",
   cost_price: "",
   category_id: "",
-  type_id: "",
   image_url: "",
-  is_active: true,
-  role_code: "",
 };
-
-const PRODUCT_ROLES = [
-  {
-    code: "MENU_MAIN",
-    name: "Plato principal",
-    description: "Producto que participa como segundo del menú diario.",
-  },
-  {
-    code: "MENU_ENTRY",
-    name: "Entrada",
-    description: "Producto que se ofrece como entrada del menú.",
-  },
-  {
-    code: "ADD_ON",
-    name: "Adicional",
-    description: "Producto que se ofrece como adicional.",
-  },
-];
 
 export default function ProductModal({
   product,
-  categories,
-  productTypes,
+  categories = [],
+  productTypes = [],
   onSave,
   onClose,
 }) {
   const [form, setForm] = useState(EMPTY);
   const [saving, setSaving] = useState(false);
-  const [loadingRoles, setLoadingRoles] = useState(false);
   const [error, setError] = useState("");
 
-  // TIPO DE PRODUCTO SELECCIONADO
-
-  const selectedType = productTypes.find(
-    (type) => type.id === form.type_id
-  );
-
-  const isVariantProduct = selectedType?.code === "variants";
-
-  // INICIALIZAR FORMULARIO Y CARGAR ROL
+  // INICIALIZAR FORMULARIO
 
   useEffect(() => {
-    let active = true;
+    setError("");
 
-    const initialize = async () => {
-      setError("");
+    if (!product) {
+      setForm({ ...EMPTY });
+      return;
+    }
 
-      if (!product) {
-        setForm({ ...EMPTY });
-        return;
-      }
-
-      setForm({
-        name: product.name ?? "",
-        sale_price: product.sale_price ?? "",
-        cost_price: product.cost_price ?? "",
-        category_id: product.category_id ?? "",
-        type_id: product.type_id ?? "",
-        image_url: product.image_url ?? "",
-        is_active: product.is_active ?? true,
-        role_code: "",
-      });
-
-      setLoadingRoles(true);
-
-      try {
-        const roles = await getProductRoles(product.id);
-
-        if (active) {
-          setForm((current) => ({
-            ...current,
-            role_code: roles?.[0]?.code ?? "",
-          }));
-        }
-      } catch (error) {
-        console.error("Error al cargar roles:", error);
-
-        if (active) {
-          setError(
-            error.response?.data?.detail ||
-            "No se pudo cargar la clasificación del producto"
-          );
-        }
-      } finally {
-        if (active) {
-          setLoadingRoles(false);
-        }
-      }
-    };
-
-    initialize();
-
-    return () => {
-      active = false;
-    };
+    setForm({
+      name: product.name ?? "",
+      sale_price: product.sale_price ?? "",
+      cost_price: product.cost_price ?? "",
+      category_id: product.category_id ?? product.category?.id ?? "",
+      image_url: product.image_url ?? "",
+    });
   }, [product]);
+
+  // CATEGORÍA Y TIPO HEREDADO
+
+  const selectedCategory = categories.find(
+    (category) => category.id === form.category_id
+  );
+
+  const selectedType =
+    selectedCategory?.product_type ||
+    productTypes.find(
+      (type) => type.id === selectedCategory?.type_id
+    );
+
+  const typeCode = selectedType?.code;
+
+  const isVariantProduct = typeCode === "variants";
 
   // ACTUALIZAR CAMPOS
 
@@ -120,26 +65,53 @@ export default function ProductModal({
     }));
   };
 
+  const handleCategoryChange = (categoryId) => {
+    const category = categories.find(
+      (item) => item.id === categoryId
+    );
+
+    const type =
+      category?.product_type ||
+      productTypes.find(
+        (item) => item.id === category?.type_id
+      );
+
+    setForm((current) => ({
+      ...current,
+      category_id: categoryId,
+      sale_price:
+        type?.code === "variants"
+          ? ""
+          : current.sale_price,
+    }));
+  };
+
   // GUARDAR PRODUCTO
 
   const handleSave = async () => {
     setError("");
 
-    if (
-      !form.name.trim() ||
-      !form.category_id ||
-      !form.type_id
-    ) {
-      setError("Nombre, categoría y tipo son obligatorios");
+    if (!form.name.trim()) {
+      setError("El nombre del producto es obligatorio.");
+      return;
+    }
+
+    if (!form.category_id) {
+      setError("Selecciona una categoría.");
+      return;
+    }
+
+    if (!selectedCategory) {
+      setError("La categoría seleccionada no es válida.");
       return;
     }
 
     if (!selectedType) {
-      setError("Selecciona un tipo de producto válido");
+      setError("No se pudo determinar el tipo de producto de la categoría.");
       return;
     }
 
-    const requiresPrice = selectedType.code !== "variants";
+    const requiresPrice = typeCode !== "variants";
 
     if (
       requiresPrice &&
@@ -149,7 +121,7 @@ export default function ProductModal({
         Number(form.sale_price) < 0
       )
     ) {
-      setError("Ingresa un precio de venta válido");
+      setError("Ingresa un precio de venta válido.");
       return;
     }
 
@@ -160,42 +132,37 @@ export default function ProductModal({
         Number(form.cost_price) < 0
       )
     ) {
-      setError("Ingresa un precio de costo válido");
+      setError("Ingresa un precio de costo válido.");
       return;
     }
+
+    const productData = {
+      name: form.name.trim(),
+
+      category_id: form.category_id,
+
+      sale_price: requiresPrice
+        ? Number(form.sale_price)
+        : null,
+
+      cost_price: form.cost_price !== ""
+        ? Number(form.cost_price)
+        : null,
+
+      image_url: form.image_url.trim() || null,
+    };
 
     setSaving(true);
 
     try {
-      const productData = {
-        name: form.name.trim(),
-
-        sale_price: requiresPrice
-          ? Number(form.sale_price)
-          : null,
-
-        cost_price: form.cost_price !== ""
-          ? Number(form.cost_price)
-          : null,
-
-        category_id: form.category_id,
-        type_id: form.type_id,
-
-        image_url: form.image_url.trim() || null,
-
-        is_active: form.is_active,
-      };
-
-      // El segundo argumento es el único rol seleccionado.
-      // El componente padre se encarga de sincronizarlo
-      // después de crear o actualizar el producto.
-      await onSave(productData, form.role_code || null);
-
+      await onSave(productData);
     } catch (error) {
+      const detail = error.response?.data?.detail;
+
       setError(
-        error.response?.data?.detail ||
-        error.message ||
-        "No se pudo guardar el producto"
+        Array.isArray(detail)
+          ? detail.map((item) => item.msg || item).join(", ")
+          : detail || error.message || "No se pudo guardar el producto."
       );
     } finally {
       setSaving(false);
@@ -205,11 +172,8 @@ export default function ProductModal({
   const inputCls =
     "w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400";
 
-  // RENDER
-
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-xl max-h-[90vh] flex flex-col">
 
         {/* HEADER */}
@@ -228,6 +192,7 @@ export default function ProductModal({
 
           <button
             onClick={onClose}
+            disabled={saving}
             className="text-gray-400 hover:text-gray-600"
             title="Cerrar"
           >
@@ -256,6 +221,7 @@ export default function ProductModal({
               value={form.name}
               onChange={(e) => set("name", e.target.value)}
               placeholder="Ingrese nombre del producto"
+              maxLength={150}
             />
           </div>
 
@@ -268,42 +234,41 @@ export default function ProductModal({
             <select
               className={inputCls}
               value={form.category_id}
-              onChange={(e) => set("category_id", e.target.value)}
+              onChange={(e) => handleCategoryChange(e.target.value)}
             >
               <option value="">
                 Selecciona categoría
               </option>
 
               {categories.map((category) => (
-                <option key={category.id} value={category.id}>
+                <option
+                  key={category.id}
+                  value={category.id}
+                  disabled={!category.is_active && category.id !== form.category_id}
+                >
                   {category.name}
+                  {!category.is_active ? " (Inactiva)" : ""}
                 </option>
               ))}
             </select>
           </div>
 
-          {/* TIPO DE PRODUCTO */}
-          <div>
-            <label className="text-xs font-semibold text-gray-500 uppercase mb-1 block">
-              Tipo de producto
-            </label>
+          {/* TIPO HEREDADO DE CATEGORÍA */}
+          {selectedCategory && (
+            <div className="bg-gray-50 border border-gray-100 rounded-xl p-4">
+              <p className="text-xs font-semibold text-gray-500 uppercase">
+                Tipo de producto
+              </p>
 
-            <select
-              className={inputCls}
-              value={form.type_id}
-              onChange={(e) => set("type_id", e.target.value)}
-            >
-              <option value="">
-                Selecciona tipo
-              </option>
+              <p className="text-sm font-medium text-gray-700 mt-1">
+                {selectedType?.name || "Tipo no identificado"}
+              </p>
 
-              {productTypes.map((type) => (
-                <option key={type.id} value={type.id}>
-                  {type.name}
-                </option>
-              ))}
-            </select>
-          </div>
+              <p className="text-xs text-gray-400 mt-1">
+                Este tipo se obtiene automáticamente de la categoría.
+              </p>
+            </div>
+          )}
 
           {/* PRECIO SEGÚN TIPO */}
           {isVariantProduct ? (
@@ -320,7 +285,7 @@ export default function ProductModal({
                 El precio y el stock se configurarán individualmente para cada presentación.
               </p>
             </div>
-          ) : (
+          ) : selectedCategory && selectedType ? (
             <div>
               <label className="text-xs font-semibold text-gray-500 uppercase mb-1 block">
                 Precio de venta (S/)
@@ -336,7 +301,7 @@ export default function ProductModal({
                 placeholder="0.00"
               />
             </div>
-          )}
+          ) : null}
 
           {/* PRECIO DE COSTO */}
           <div>
@@ -369,106 +334,6 @@ export default function ProductModal({
             />
           </div>
 
-          {/* CLASIFICACIÓN DEL PRODUCTO */}
-          <div className="border border-gray-100 rounded-xl p-4 space-y-3">
-            <div>
-              <label className="text-xs font-semibold text-gray-500 uppercase block">
-                Clasificación del producto
-              </label>
-
-              <p className="text-xs text-gray-400 mt-1">
-                Selecciona como máximo un rol para este producto.
-              </p>
-            </div>
-
-            {loadingRoles ? (
-              <p className="text-xs text-gray-400">
-                Cargando clasificación...
-              </p>
-            ) : (
-              <div className="space-y-3">
-
-                {/* SIN ROL */}
-                <label className="flex items-start gap-3 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="product_role"
-                    checked={form.role_code === ""}
-                    onChange={() => set("role_code", "")}
-                    className="mt-1 accent-orange-500"
-                  />
-
-                  <div>
-                    <p className="text-sm font-medium text-gray-700">
-                      Sin clasificación
-                    </p>
-
-                    <p className="text-xs text-gray-400">
-                      Producto que no participa en los roles del menú diario.
-                    </p>
-                  </div>
-                </label>
-
-                {PRODUCT_ROLES.map((role) => (
-                  <label
-                    key={role.code}
-                    className="flex items-start gap-3 cursor-pointer"
-                  >
-                    <input
-                      type="radio"
-                      name="product_role"
-                      checked={form.role_code === role.code}
-                      onChange={() => set("role_code", role.code)}
-                      className="mt-1 accent-orange-500"
-                    />
-
-                    <div>
-                      <p className="text-sm font-medium text-gray-700">
-                        {role.name}
-                      </p>
-
-                      <p className="text-xs text-gray-400">
-                        {role.description}
-                      </p>
-
-                      <p className="text-[10px] text-gray-400 mt-0.5">
-                        {role.code}
-                      </p>
-                    </div>
-                  </label>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* ESTADO */}
-          <div className="border border-gray-100 rounded-xl p-4">
-            <label className="text-xs font-semibold text-gray-500 uppercase block mb-3">
-              Estado del producto
-            </label>
-
-            <label className="flex items-center justify-between cursor-pointer">
-              <div>
-                <p className="text-sm font-medium text-gray-700">
-                  Producto activo
-                </p>
-
-                <p className="text-xs text-gray-400 mt-1">
-                  {form.is_active
-                    ? "El producto está habilitado en el catálogo."
-                    : "El producto está inactivo y no debería ofrecerse."}
-                </p>
-              </div>
-
-              <input
-                type="checkbox"
-                checked={form.is_active}
-                onChange={(e) => set("is_active", e.target.checked)}
-                className="w-5 h-5 accent-orange-500 cursor-pointer"
-              />
-            </label>
-          </div>
-
         </div>
 
         {/* FOOTER */}
@@ -484,14 +349,13 @@ export default function ProductModal({
 
           <button
             onClick={handleSave}
-            disabled={saving || loadingRoles}
+            disabled={saving || !categories.length}
             className="flex-1 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-medium disabled:opacity-60"
           >
             {saving ? "Guardando..." : "Guardar"}
           </button>
 
         </div>
-
       </div>
     </div>
   );

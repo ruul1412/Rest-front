@@ -11,7 +11,6 @@ import { useProducts } from "../hooks/useProducts";
 import ProductModal from "../components/ProductModal";
 import VariantsModal from "../components/VariantsModal";
 import { useCrudPopup } from "../../../shared/hooks/useCrudPopup";
-import { syncProductRoles } from "../services/productService";
 
 export default function ProductsPage() {
   const { confirm } = useCrudPopup();
@@ -74,30 +73,15 @@ export default function ProductsPage() {
     setModal({ open: false, product: null });
   };
 
-const handleSave = async (data, roleCode) => {
-  let productId;
+  const handleSave = async (data) => {
+    if (modal.product) {
+      await update(modal.product.id, data);
+    } else {
+      await create(data);
+    }
 
-  if (modal.product) {
-    await update(modal.product.id, data);
-    productId = modal.product.id;
-  } else {
-    const createdProduct = await create(data);
-    productId = createdProduct?.id;
-  }
-
-  if (!productId) {
-    throw new Error(
-      "El producto se guardó, pero no se pudo obtener su identificador."
-    );
-  }
-
-  await syncProductRoles(
-    productId,
-    roleCode ? [roleCode] : []
-  );
-
-  closeModal();
-};
+    closeModal();
+  };
 
   const handleDelete = async (id) => {
     if (await confirm("¿Estás seguro de eliminar este producto?")) {
@@ -286,17 +270,17 @@ const handleSave = async (data, roleCode) => {
                     </td>
 
                     <td className="px-6 py-4 text-gray-500 whitespace-nowrap">
-                      {p.category_name || "—"}
+                      {p.category?.name || "—"}
                     </td>
 
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span className="bg-gray-100 text-gray-600 text-xs font-medium px-2.5 py-1 rounded-lg">
-                        {p.type_name || "—"}
+                        {p.category?.product_type?.name || "—"}
                       </span>
                     </td>
 
                     <td className="px-6 py-4 whitespace-nowrap">
-                      {p.type_code === "variants" ? (
+                      {p.category?.product_type?.code === "variants" ? (
                         <span className="bg-blue-50 text-blue-600 font-medium px-2.5 py-1 rounded-lg text-xs">
                           Según presentación
                         </span>
@@ -324,7 +308,7 @@ const handleSave = async (data, roleCode) => {
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="flex items-center justify-end gap-2">
 
-                        {p.type_code === "variants" && (
+                        {p.category?.product_type?.code === "variants" && (
                           <button
                             onClick={() => openVariants(p)}
                             className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 text-xs font-medium transition"

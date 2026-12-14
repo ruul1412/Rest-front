@@ -5,24 +5,33 @@ import { useCategories } from "../hooks/useCategories";
 export default function CategoriesPage() {
   const {
     categories,
+    productTypes,
+    total,
+    page,
+    pageSize,
     loading,
-    error,
+    setPage,
     create,
     update,
     changeStatus,
-    page,
-    pageSize,
-    total,
-    setPage,
-    setPageSize,
   } = useCategories();
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
-    <div className="px-4 md:px-10 mx-auto w-full py-6">
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-gray-800">
+          Categorías
+        </h1>
+        <p className="text-sm text-gray-500">
+          Administra las categorías y sus configuraciones.
+        </p>
+      </div>
+
       <CategoriesTable
         categories={categories}
+        productTypes={productTypes}
         total={total}
         loading={loading}
         onCreate={create}
@@ -30,50 +39,27 @@ export default function CategoriesPage() {
         onChangeStatus={changeStatus}
       />
 
-      {error && (
-        <p className="mt-3 text-sm text-red-500">
-          {error}
-        </p>
-      )}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between">
+          <span className="text-sm text-gray-500">
+            Página {page} de {totalPages}
+          </span>
 
-      {(total > 0 || page > 1) && (
-        <div className="mt-6 flex flex-col gap-3 bg-white rounded-2xl border border-gray-100 px-4 py-3 shadow-sm lg:flex-row lg:items-center lg:justify-between">
-          <p className="text-sm text-gray-500 whitespace-nowrap">
-            Página {page} de {totalPages} · {total} categorías
-          </p>
-
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <label className="flex shrink-0 items-center gap-2 whitespace-nowrap text-sm text-gray-500">
-              <span>Mostrar</span>
-
-              <select
-                value={pageSize}
-                onChange={(event) => {
-                  setPageSize(Number(event.target.value));
-                  setPage(1);
-                }}
-                className="h-10 w-20 shrink-0 rounded-lg border border-gray-200 bg-white px-3 pr-7 text-sm text-gray-700 shadow-sm"
-              >
-                {[10, 20, 50, 100].map((size) => (
-                  <option key={size} value={size}>
-                    {size}
-                  </option>
-                ))}
-              </select>
-            </label>
-
+          <div className="flex gap-2">
             <button
-              onClick={() => setPage(Math.max(1, page - 1))}
-              disabled={page <= 1 || loading}
-              className="px-3 py-2 rounded-xl text-sm font-medium border border-gray-200 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50"
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((current) => current - 1)}
+              className="rounded-lg border px-3 py-2 text-sm disabled:opacity-40"
             >
               Anterior
             </button>
 
             <button
-              onClick={() => setPage(Math.min(totalPages, page + 1))}
-              disabled={page >= totalPages || loading}
-              className="px-3 py-2 rounded-xl text-sm font-medium border border-gray-200 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50"
+              type="button"
+              disabled={page >= totalPages}
+              onClick={() => setPage((current) => current + 1)}
+              className="rounded-lg border px-3 py-2 text-sm disabled:opacity-40"
             >
               Siguiente
             </button>

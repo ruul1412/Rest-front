@@ -1,66 +1,83 @@
 
 import { useEffect, useMemo } from "react";
 
-const NOMBRES_EXCLUIDOS_DEL_NAV = new Set([
-  "menú del día",
-  "menu del dia",
-  "menú",
-  "menu",
-]);
-
-const ROLES_ESPECIALES = new Set([
-  "MENU_MAIN",
-  "MENU_ENTRY",
-  "ADD_ON",
-]);
-
 export default function useOrderCatalog({
   products = [],
   categories = [],
   menu,
   activeCat,
   setActiveCat,
-  searchTerm,
+  searchTerm = "",
 }) {
-  const entries = menu?.entries ?? [];
+  // Solo ofrecer el menú cuando está activo.
+  const menuIsActive = menu?.is_active === true;
 
-  // Identificar productos que pertenecen a los slots del menú.
-  const menuProductIds = useMemo(
-    () => new Set(
-      (menu?.slots ?? []).map(slot => slot.product_id)
-    ),
-    [menu]
+  // Entradas seleccionadas y activas para el menú del día.
+  const entries = useMemo(
+    () =>
+      menuIsActive
+        ? (menu?.entries ?? []).filter(
+            (entry) => entry.is_active
+          )
+        : [],
+    [menu, menuIsActive]
   );
 
-  // Productos del menú.
+  // Productos principales seleccionados en los slots del menú.
+  const menuProductIds = useMemo(
+    () =>
+      new Set(
+        menuIsActive
+          ? (menu?.slots ?? []).map((slot) => slot.product_id)
+          : []
+      ),
+    [menu, menuIsActive]
+  );
+
+  // Platos principales: MAIN y seleccionados en el menú.
   const menuProducts = useMemo(
-    () => products.filter(product =>
-      menuProductIds.has(product.id)
-    ),
+    () =>
+      products.filter(
+        (product) =>
+          product.role_code === "PRODUCT" &&
+          product.menu_role === "MAIN" &&
+          menuProductIds.has(product.id)
+      ),
     [products, menuProductIds]
   );
 
-  // Entradas disponibles.
-  const entriesProducts = useMemo(
-    () => products.filter(
-      product => product.role_code === "MENU_ENTRY"
-    ),
-    [products]
-  );
+  // Entradas: ENTRY y seleccionadas para el día.
+  const entriesProducts = useMemo(() => {
+    const entryProductIds = new Set(
+      entries.map((entry) => entry.product_id)
+    );
 
-  // Adicionales disponibles.
+    return products.filter(
+      (product) =>
+        product.role_code === "PRODUCT" &&
+        product.menu_role === "ENTRY" &&
+        entryProductIds.has(product.id)
+    );
+  }, [products, entries]);
+
+  // Adicionales.
   const adicionalProducts = useMemo(
-    () => products.filter(
-      product => product.role_code === "ADD_ON"
-    ),
+    () =>
+      products.filter(
+        (product) => product.role_code === "ADD_ON"
+      ),
     [products]
   );
 
-  // Productos regulares.
+  // Productos de venta normal.
+  // MAIN y ENTRY nunca se clasifican como carta.
   const regularProducts = useMemo(
-    () => products.filter(
-      product => !ROLES_ESPECIALES.has(product.role_code)
-    ),
+    () =>
+      products.filter(
+        (product) =>
+          product.role_code === "PRODUCT" &&
+          product.menu_role === "NONE"
+      ),
     [products]
   );
 
@@ -73,7 +90,7 @@ export default function useOrderCatalog({
       ...entriesProducts,
       ...adicionalProducts,
       ...regularProducts,
-    ].forEach(product => {
+    ].forEach((product) => {
       if (product?.id && !unique.has(product.id)) {
         unique.set(product.id, product);
       }
@@ -88,24 +105,24 @@ export default function useOrderCatalog({
   ]);
 
   // Categorías de navegación.
+  // No dependemos de nombres: menu_role y role_code
+  // determinan qué categorías aparecen.
   const catList = useMemo(() => {
     const categoryItems = categories
-      .filter(category => {
-        if (category.is_additional) return false;
-
-        const normalizedName = (category.name ?? "")
-          .trim()
-          .toLowerCase();
-
-        if (NOMBRES_EXCLUIDOS_DEL_NAV.has(normalizedName)) {
+      .filter((category) => {
+        if (
+          category.is_active === false ||
+          category.role_code !== "PRODUCT" ||
+          category.menu_role !== "NONE"
+        ) {
           return false;
         }
 
         return regularProducts.some(
-          product => product.category_id === category.id
+          (product) => product.category_id === category.id
         );
       })
-      .map(category => ({
+      .map((category) => ({
         id: category.id,
         name: category.name,
       }));
@@ -135,7 +152,7 @@ export default function useOrderCatalog({
     adicionalProducts,
   ]);
 
-  // Productos según categoría y búsqueda.
+  // Productos según categoría seleccionada.
   const categorizedProducts = useMemo(() => {
     let result;
 
@@ -158,7 +175,7 @@ export default function useOrderCatalog({
 
       default:
         result = regularProducts.filter(
-          product => product.category_id === activeCat
+          (product) => product.category_id === activeCat
         );
     }
 
@@ -166,7 +183,7 @@ export default function useOrderCatalog({
 
     if (!term) return result;
 
-    return result.filter(product =>
+    return result.filter((product) =>
       (product.name ?? "")
         .toLocaleLowerCase()
         .includes(term)
@@ -183,15 +200,15 @@ export default function useOrderCatalog({
 
   // Cambiar de categoría si la actual deja de existir.
   useEffect(() => {
-    if (!catList.some(category => category.id === activeCat)) {
+    if (!catList.some((category) => category.id === activeCat)) {
       setActiveCat(catList[0]?.id ?? "all");
     }
   }, [catList, activeCat, setActiveCat]);
 
-  // Identificar si la categoría seleccionada corresponde a bebidas.
+  // Identificar bebidas para su presentación visual.
   const isBebidas = useMemo(() => {
     const category = categories.find(
-      item => item.id === activeCat
+      (item) => item.id === activeCat
     );
 
     return (category?.name ?? "")
