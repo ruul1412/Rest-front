@@ -572,4 +572,3 @@ export default function OrderModal({
     </div>
   );
 }
-<h1>R</h1>
