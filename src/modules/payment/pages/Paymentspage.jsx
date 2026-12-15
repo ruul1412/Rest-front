@@ -1,7 +1,10 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, CreditCard, ReceiptText, Wallet } from "lucide-react";
+import { CreditCard, ReceiptText, Wallet, X } from "lucide-react";
 import DateRangeFilter from "../../admin/components/Daterangefilter";
 import { getRangeForPreset } from "../../admin/utils/dateRanges";
+import GroupCard, { calcTotal, minutesAgo, WAIT_WARN_MIN } from "../components/GroupCard";
+import PaymentModal from "../components/PaymentModal";
+import { usePayments } from "../hooks/usePayments";
 import { usePaymentsReport } from "../hooks/usePaymentsReport";
 
 const currencyFormatter = new Intl.NumberFormat("es-PE", {
@@ -54,6 +57,13 @@ function formatDate(value) {
 function shortId(value) {
   if (value === null || value === undefined || value === "") return "—";
   return String(value).slice(0, 8).toUpperCase();
+}
+
+function formatTableName(tableId, tableNames) {
+  const tableNumber = tableNames?.[tableId];
+  return tableNumber === null || tableNumber === undefined || tableNumber === ""
+    ? "—"
+    : `Mesa #${tableNumber}`;
 }
 
 function errorMessage(error) {
@@ -216,40 +226,307 @@ function OrderDetail({ order }) {
   );
 }
 
-function PaymentDetail({ payment }) {
+function PaymentDetailModal({ payment, tableNames, onClose }) {
   const orders = payment.orders ?? [];
 
   return (
-    <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-      <div className="flex flex-col gap-3 border-b border-gray-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
-            Detalle del pago #{shortId(payment.payment_id)}
-          </p>
-          <p className="mt-1 text-sm text-gray-500">{formatDateTime(payment.pagado_at)}</p>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="payment-detail-title"
+        className="flex max-h-[90vh] w-full max-w-5xl flex-col rounded-2xl bg-white shadow-xl"
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-gray-100 px-5 py-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+              Detalle del pago #{shortId(payment.payment_id)}
+            </p>
+            <h2 id="payment-detail-title" className="mt-1 text-lg font-bold text-gray-800">
+              Boleta de pedidos
+            </h2>
+            <p className="mt-1 text-sm text-gray-500">{formatDateTime(payment.pagado_at)}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar detalle"
+            className="rounded-xl p-2 text-gray-400 transition hover:bg-gray-100 hover:text-gray-600"
+          >
+            <X size={20} />
+          </button>
         </div>
-        <div className="text-left sm:text-right">
-          <p className="text-xs text-gray-400">Total pagado del pago</p>
-          <p className="text-xl font-bold text-gray-800">{formatCurrency(payment.amount)}</p>
-        </div>
-      </div>
 
-      {orders.length === 0 ? (
-        <p className="py-8 text-center text-sm text-gray-400">
-          Este pago no tiene órdenes asociadas.
-        </p>
-      ) : (
-        <div className="mt-5 space-y-4">
-          {orders.map((order, index) => (
-            <OrderDetail key={order.order_id ?? index} order={order} />
-          ))}
+        <div className="overflow-y-auto p-5">
+          <div className="flex flex-col gap-3 rounded-2xl bg-orange-50 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-semibold text-gray-800">
+                {displayValue(payment.customer_name)}
+              </p>
+              <p className="mt-1 text-xs text-gray-500">
+                {formatTableName(payment.table_id, tableNames)}
+              </p>
+            </div>
+            <div className="text-left sm:text-right">
+              <p className="text-xs text-orange-500">Total pagado del pago</p>
+              <p className="text-xl font-bold text-orange-600">{formatCurrency(payment.amount)}</p>
+            </div>
+          </div>
+
+          {orders.length === 0 ? (
+            <p className="py-10 text-center text-sm text-gray-400">
+              No hay pedidos asociados.
+            </p>
+          ) : (
+            <div className="mt-5 space-y-4">
+              {orders.map((order, index) => (
+                <OrderDetail key={order.order_id ?? index} order={order} />
+              ))}
+            </div>
+          )}
         </div>
-      )}
-    </section>
+      </section>
+    </div>
   );
 }
 
-function PaymentList({ payments, selectedId, onSelect }) {
+const PAYMENT_FILTERS = [
+  { value: "abierto", label: "Por cobrar" },
+  { value: "cerrado", label: "Cerradas" },
+  { value: "", label: "Todas" },
+];
+
+function PaymentLegend() {
+  return (
+    <div className="flex flex-wrap gap-4 text-xs text-gray-500">
+      <span className="flex items-center gap-1.5">
+        <span className="inline-block h-2.5 w-2.5 rounded-full bg-green-500" />
+        Listo para cobrar
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="inline-block h-2.5 w-2.5 rounded-full bg-red-500" />
+        Espera larga (+{WAIT_WARN_MIN} min)
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="inline-block h-2.5 w-2.5 rounded-full bg-orange-400" />
+        Llevar
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="inline-block h-2.5 w-2.5 rounded-full bg-gray-300" />
+        Mesa abierta
+      </span>
+    </div>
+  );
+}
+
+function sortGroups(groups) {
+  const score = (group) => {
+    const active = (group.orders ?? []).filter((order) => order.status !== "cancelado");
+    const allDelivered = active.length > 0 &&
+      active.every((order) => order.status === "entregado");
+    const mins = minutesAgo(group.created_at);
+    const isLate = mins !== null && mins >= WAIT_WARN_MIN;
+
+    if (allDelivered) return 0;
+    if (isLate) return 1;
+    return 2;
+  };
+
+  return [...groups].sort((a, b) => {
+    const scoreDifference = score(a) - score(b);
+    if (scoreDifference !== 0) return scoreDifference;
+    if (a.table_number && b.table_number) return a.table_number - b.table_number;
+    if (a.table_number) return -1;
+    if (b.table_number) return 1;
+    return new Date(a.created_at ?? 0) - new Date(b.created_at ?? 0);
+  });
+}
+
+function PaymentCollectionSection() {
+  const {
+    groups,
+    loading,
+    fetchPayment,
+    fetchGroupDetails,
+    pay,
+    reload,
+  } = usePayments();
+  const [filter, setFilter] = useState("abierto");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [selectedGroup, setSelectedGroup] = useState(null);
+  const [selectedTotal, setSelectedTotal] = useState(0);
+  const [existingPayment, setExistingPayment] = useState(null);
+  const [loadingPayment, setLoadingPayment] = useState(false);
+
+  const filtered = useMemo(() => {
+    const base = filter ? groups.filter((group) => group.status === filter) : groups;
+    return sortGroups(base);
+  }, [groups, filter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const pagedGroups = filtered.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
+
+  const totalPendiente = useMemo(
+    () => groups
+      .filter((group) => group.status === "abierto")
+      .reduce((sum, group) => sum + calcTotal(group.orders), 0),
+    [groups]
+  );
+  const cuentasAbiertas = groups.filter((group) => group.status === "abierto").length;
+
+  const handleSelect = async (group, total) => {
+    setSelectedTotal(total);
+    setLoadingPayment(true);
+    const [payment, details] = await Promise.all([
+      fetchPayment(group.id),
+      fetchGroupDetails(group.id, group.orders ?? []),
+    ]);
+    setSelectedGroup(details ? { ...group, ...details } : group);
+    setExistingPayment(payment);
+    setLoadingPayment(false);
+  };
+
+  const handlePay = async (groupId, splits) => {
+    await pay(groupId, splits);
+    setSelectedGroup(null);
+    setSelectedTotal(0);
+    setExistingPayment(null);
+    reload();
+  };
+
+  const handleClose = () => {
+    setSelectedGroup(null);
+    setSelectedTotal(0);
+    setExistingPayment(null);
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center justify-between rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+        <div>
+          <h2 className="text-xl font-bold text-gray-800">Cobros</h2>
+          <p className="mt-0.5 text-sm text-gray-400">
+            {cuentasAbiertas} cuenta{cuentasAbiertas !== 1 ? "s" : ""} por cobrar
+          </p>
+        </div>
+        <div className="text-right">
+          <p className="flex items-center justify-end gap-1 text-xs text-gray-400">
+            <Wallet size={11} /> Pendiente
+          </p>
+          <p className="text-xl font-bold text-orange-500">S/ {totalPendiente.toFixed(2)}</p>
+        </div>
+      </div>
+
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div className="flex gap-2">
+          {PAYMENT_FILTERS.map((paymentFilter) => (
+            <button
+              key={paymentFilter.value}
+              type="button"
+              onClick={() => {
+                setFilter(paymentFilter.value);
+                setPage(1);
+              }}
+              className={`rounded-xl px-4 py-1.5 text-sm font-medium transition ${
+                filter === paymentFilter.value
+                  ? "bg-orange-500 text-white shadow-sm"
+                  : "border border-gray-100 bg-white text-gray-500 hover:border-gray-200"
+              }`}
+            >
+              {paymentFilter.label}
+            </button>
+          ))}
+        </div>
+        <PaymentLegend />
+      </div>
+
+      {loading ? (
+        <div className="py-16 text-center text-gray-400">Cargando...</div>
+      ) : filtered.length === 0 ? (
+        <div className="py-16 text-center text-gray-400">
+          Sin cuentas {filter === "abierto" ? "por cobrar" : filter === "cerrado" ? "cerradas" : ""}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          {pagedGroups.map((group) => (
+            <GroupCard key={group.id} group={group} onSelect={handleSelect} />
+          ))}
+        </div>
+      )}
+
+      {filtered.length > 0 && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-gray-100 bg-white px-4 py-3 shadow-sm lg:flex-row lg:items-center lg:justify-between">
+          <p className="whitespace-nowrap text-sm text-gray-500">
+            Página {currentPage} de {totalPages} · {filtered.length} cuentas
+          </p>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <label className="flex shrink-0 items-center gap-2 whitespace-nowrap text-sm text-gray-500">
+              <span>Mostrar</span>
+              <select
+                value={pageSize}
+                onChange={(event) => {
+                  setPageSize(Number(event.target.value));
+                  setPage(1);
+                }}
+                className="h-10 w-20 shrink-0 rounded-lg border border-gray-200 bg-white px-3 pr-7 text-sm text-gray-700 shadow-sm"
+              >
+                {[10, 20, 50, 100].map((size) => (
+                  <option key={size} value={size}>{size}</option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              onClick={() => setPage(Math.max(1, currentPage - 1))}
+              disabled={currentPage <= 1 || loading}
+              className="rounded-xl border border-gray-200 px-3 py-2 text-sm font-medium hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Anterior
+            </button>
+            <button
+              type="button"
+              onClick={() => setPage(Math.min(totalPages, currentPage + 1))}
+              disabled={currentPage >= totalPages || loading}
+              className="rounded-xl border border-gray-200 px-3 py-2 text-sm font-medium hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Siguiente
+            </button>
+          </div>
+        </div>
+      )}
+
+      {selectedGroup && !loadingPayment && (
+        <PaymentModal
+          group={selectedGroup}
+          total={selectedTotal}
+          existingPayment={existingPayment}
+          onPay={handlePay}
+          onClose={handleClose}
+        />
+      )}
+
+      {loadingPayment && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20">
+          <div className="rounded-2xl bg-white px-8 py-6 text-sm text-gray-500 shadow-xl">
+            Cargando pago...
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PaymentList({ payments, tableNames, onSelect }) {
   return (
     <>
       <div className="hidden overflow-x-auto md:block">
@@ -265,48 +542,45 @@ function PaymentList({ payments, selectedId, onSelect }) {
             </tr>
           </thead>
           <tbody>
-            {payments.map((payment, index) => {
-              const selected = selectedId === payment.payment_id;
-              return (
-                <tr
-                  key={payment.payment_id ?? index}
-                  onClick={() => onSelect(payment.payment_id)}
-                  className={`cursor-pointer border-b border-gray-100 text-sm transition last:border-0 ${
-                    selected ? "bg-orange-50" : "hover:bg-gray-50"
-                  }`}
-                >
+            {payments.map((payment, index) => (
+              <tr
+                key={payment.payment_id ?? index}
+                className="border-b border-gray-100 text-sm transition last:border-0 hover:bg-gray-50"
+              >
                   <td className="px-4 py-4 text-gray-600">{formatDateTime(payment.pagado_at)}</td>
                   <td className="px-4 py-4 font-medium text-gray-700">
                     {displayValue(payment.customer_name)}
                   </td>
-                  <td className="px-4 py-4 text-gray-600">{displayValue(payment.table_id)}</td>
+                  <td className="px-4 py-4 text-gray-600">
+                    {formatTableName(payment.table_id, tableNames)}
+                  </td>
                   <td className="px-4 py-4 text-right font-semibold text-gray-800">
                     {formatCurrency(payment.amount)}
                   </td>
                   <td className="px-4 py-4 font-mono text-xs text-gray-500">
                     #{shortId(payment.payment_id)}
                   </td>
-                  <td className="px-2 py-4 text-gray-400">
-                    {selected ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+                  <td className="px-2 py-4">
+                    <button
+                      type="button"
+                      onClick={() => onSelect(payment.payment_id)}
+                      className="rounded-xl border border-orange-200 px-3 py-2 text-xs font-semibold text-orange-600 transition hover:bg-orange-50"
+                    >
+                      Ver detalle
+                    </button>
                   </td>
-                </tr>
-              );
-            })}
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
 
       <div className="space-y-3 md:hidden">
         {payments.map((payment, index) => {
-          const selected = selectedId === payment.payment_id;
           return (
-            <button
+            <div
               key={payment.payment_id ?? index}
-              type="button"
-              onClick={() => onSelect(payment.payment_id)}
-              className={`w-full rounded-2xl border p-4 text-left shadow-sm transition ${
-                selected ? "border-orange-200 bg-orange-50" : "border-gray-100 bg-white"
-              }`}
+              className="w-full rounded-2xl border border-gray-100 bg-white p-4 text-left shadow-sm"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -319,9 +593,16 @@ function PaymentList({ payments, selectedId, onSelect }) {
               </div>
               <div className="mt-3 flex items-center justify-between gap-3 text-xs text-gray-500">
                 <span>{formatDateTime(payment.pagado_at)}</span>
-                <span>Mesa: {displayValue(payment.table_id)}</span>
+                <span>{formatTableName(payment.table_id, tableNames)}</span>
               </div>
-            </button>
+              <button
+                type="button"
+                onClick={() => onSelect(payment.payment_id)}
+                className="mt-4 w-full rounded-xl border border-orange-200 px-3 py-2 text-xs font-semibold text-orange-600 transition hover:bg-orange-50"
+              >
+                Ver detalle
+              </button>
+            </div>
           );
         })}
       </div>
@@ -333,8 +614,15 @@ export default function PaymentsPage() {
   const initialRange = useMemo(() => getRangeForPreset("hoy"), []);
   const [range, setRange] = useState(initialRange);
   const [preset, setPreset] = useState("hoy");
+  const [activeSection, setActiveSection] = useState("cobrar");
   const [selectedPaymentId, setSelectedPaymentId] = useState(null);
-  const { report, loading, error, reload } = usePaymentsReport(range.from, range.to);
+  const {
+    report,
+    tableNames,
+    loading,
+    error,
+    reload,
+  } = usePaymentsReport(range.from, range.to);
 
   const payments = report?.payments ?? [];
   const selectedPayment = payments.find(
@@ -347,22 +635,56 @@ export default function PaymentsPage() {
     setSelectedPaymentId(null);
   };
 
-  const handleSelectPayment = (paymentId) => {
-    setSelectedPaymentId((current) => current === paymentId ? null : paymentId);
+  const handleReportClick = () => {
+    setActiveSection("reporte");
+    reload();
   };
+
+  const handleSelectPayment = (paymentId) => setSelectedPaymentId(paymentId);
 
   return (
     <div className="mx-auto w-full px-4 py-6 sm:px-6 lg:px-10">
       <div className="mb-5">
         <h1 className="text-2xl font-bold text-gray-800">Pagos</h1>
         <p className="mt-1 text-sm text-gray-500">
-          Reporte detallado de pagos realizados por rango de fechas.
+          {activeSection === "cobrar"
+            ? "Selecciona una cuenta entregada para realizar el cobro."
+            : "Reporte detallado de pagos realizados por rango de fechas."}
         </p>
       </div>
 
-      <DateRangeFilter activePreset={preset} onChange={handleRangeChange} />
+      <div className="mb-5 flex gap-2">
+        <button
+          type="button"
+          onClick={() => setActiveSection("cobrar")}
+          className={`rounded-xl px-4 py-2 text-sm font-medium transition ${
+            activeSection === "cobrar"
+              ? "bg-orange-500 text-white shadow-sm"
+              : "border border-gray-100 bg-white text-gray-500"
+          }`}
+        >
+          Cobrar
+        </button>
+        <button
+          type="button"
+          onClick={handleReportClick}
+          className={`rounded-xl px-4 py-2 text-sm font-medium transition ${
+            activeSection === "reporte"
+              ? "bg-orange-500 text-white shadow-sm"
+              : "border border-gray-100 bg-white text-gray-500"
+          }`}
+        >
+          Reporte
+        </button>
+      </div>
 
-      {loading ? (
+      {activeSection === "cobrar" ? (
+        <PaymentCollectionSection />
+      ) : (
+        <>
+          <DateRangeFilter activePreset={preset} onChange={handleRangeChange} />
+
+          {loading ? (
         <div className="rounded-2xl border border-gray-100 bg-white px-6 py-16 text-center text-sm text-gray-400 shadow-sm">
           Cargando reporte...
         </div>
@@ -378,7 +700,7 @@ export default function PaymentsPage() {
             Reintentar
           </button>
         </div>
-      ) : report ? (
+          ) : report ? (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-gray-500">
             <span>
@@ -420,15 +742,23 @@ export default function PaymentsPage() {
             ) : (
               <PaymentList
                 payments={payments}
-                selectedId={selectedPaymentId}
+                tableNames={tableNames}
                 onSelect={handleSelectPayment}
               />
             )}
           </section>
 
-          {selectedPayment && <PaymentDetail payment={selectedPayment} />}
+          {selectedPayment && (
+            <PaymentDetailModal
+              payment={selectedPayment}
+              tableNames={tableNames}
+              onClose={() => setSelectedPaymentId(null)}
+            />
+          )}
         </div>
-      ) : null}
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { getPaymentsReport } from "../../admin/services/reportService";
+import { getTables } from "../../tables/services/tableService";
 
 export function usePaymentsReport(from, to) {
   const [report, setReport] = useState(null);
+  const [tableNames, setTableNames] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -14,7 +16,23 @@ export function usePaymentsReport(from, to) {
     setReport(null);
 
     try {
-      setReport(await getPaymentsReport(from, to));
+      const [reportResponse, tablesResponse] = await Promise.all([
+        getPaymentsReport(from, to),
+        getTables(1, 100).catch((e) => {
+          console.error("Error al cargar las mesas:", e);
+          return null;
+        }),
+      ]);
+
+      setReport(reportResponse);
+      setTableNames(
+        (tablesResponse?.items ?? []).reduce((names, table) => {
+          if (table.id !== null && table.id !== undefined) {
+            names[table.id] = table.number;
+          }
+          return names;
+        }, {})
+      );
     } catch (e) {
       console.error(e);
       setError(e);
@@ -28,5 +46,5 @@ export function usePaymentsReport(from, to) {
     load();
   }, [load]);
 
-  return { report, loading, error, reload: load };
+  return { report, tableNames, loading, error, reload: load };
 }
