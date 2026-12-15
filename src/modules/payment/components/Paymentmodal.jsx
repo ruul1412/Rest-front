@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
-import { X, Plus, Trash2, CreditCard, Banknote, Smartphone } from "lucide-react";
+import { X, Plus, Trash2, Banknote, Smartphone } from "lucide-react";
 
 const METHODS = [
   { value: "efectivo",      label: "Efectivo",      icon: Banknote   },
@@ -10,6 +10,88 @@ const QUICK_AMOUNTS = [5, 10, 20, 50, 100, 200];
 
 const inputCls = "w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400 bg-white";
 const labelCls = "text-xs font-semibold text-gray-500 uppercase mb-1 block";
+
+const currencyFormatter = new Intl.NumberFormat("es-PE", {
+  style: "currency",
+  currency: "PEN",
+});
+
+function displayValue(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  return value;
+}
+
+function formatCurrency(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  const number = Number(value);
+  return Number.isFinite(number) ? currencyFormatter.format(number) : "—";
+}
+
+function shortId(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  return String(value).slice(0, 8).toUpperCase();
+}
+
+function OrderDetail({ order }) {
+  const items = order.items ?? [];
+
+  return (
+    <article className="rounded-2xl border border-gray-100 bg-white p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase text-gray-400">
+            Pedido #{shortId(order.id)}
+          </p>
+          <p className="mt-1 text-sm font-medium text-gray-700">
+            {displayValue(order.type)}
+          </p>
+          <p className="mt-1 text-xs text-gray-500">
+            Notas: {displayValue(order.notes)}
+          </p>
+        </div>
+        <div className="text-right">
+          <p className="text-xs text-gray-400">Total</p>
+          <p className="text-lg font-bold text-orange-600">{formatCurrency(order.total)}</p>
+        </div>
+      </div>
+
+      {items.length === 0 ? (
+        <p className="py-4 text-sm text-gray-400">Este pedido no tiene productos.</p>
+      ) : (
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full min-w-[620px] border-collapse text-left">
+            <thead>
+              <tr className="border-b border-gray-200 text-xs uppercase text-gray-400">
+                <th className="px-2 py-2 font-semibold">Producto</th>
+                <th className="px-2 py-2 font-semibold">Variante</th>
+                <th className="px-2 py-2 font-semibold">Tipo de venta</th>
+                <th className="px-2 py-2 text-right font-semibold">Cantidad</th>
+                <th className="px-2 py-2 text-right font-semibold">Precio unitario</th>
+                <th className="px-2 py-2 text-right font-semibold">Subtotal</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((item, index) => (
+                <tr key={item.id ?? index} className="border-b border-gray-100 text-xs text-gray-600 last:border-0">
+                  <td className="px-2 py-3 font-medium text-gray-700">
+                    {displayValue(item.product_name)}
+                  </td>
+                  <td className="px-2 py-3">{displayValue(item.variant_name)}</td>
+                  <td className="px-2 py-3">{displayValue(item.sale_type)}</td>
+                  <td className="px-2 py-3 text-right">{displayValue(item.quantity)}</td>
+                  <td className="px-2 py-3 text-right">{formatCurrency(item.unit_price)}</td>
+                  <td className="px-2 py-3 text-right font-semibold text-gray-800">
+                    {formatCurrency(item.subtotal)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </article>
+  );
+}
 
 function CashChangeWidget({ total, paid, onSetPaid }) {
   const change    = paid - total;
@@ -64,6 +146,7 @@ export default function PaymentModal({ group, total, existingPayment, onPay, onC
   const [error,   setError]   = useState("");
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSplits([{ method: "efectivo", amount: total }]);
   }, [total]);
 
@@ -106,7 +189,7 @@ export default function PaymentModal({ group, total, existingPayment, onPay, onC
 
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md flex flex-col max-h-[90vh]">
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-4xl flex flex-col max-h-[90vh]">
 
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 shrink-0">
@@ -127,6 +210,19 @@ export default function PaymentModal({ group, total, existingPayment, onPay, onC
           <div className="bg-orange-50 border border-orange-100 rounded-2xl px-5 py-4 flex items-center justify-between">
             <span className="text-sm font-semibold text-gray-600">Total a cobrar</span>
             <span className="text-2xl font-bold text-orange-600">S/ {total.toFixed(2)}</span>
+          </div>
+
+          <div className="space-y-3">
+            <p className="text-xs font-semibold text-gray-500 uppercase">Detalle de pedidos</p>
+            {(group.orders ?? []).length === 0 ? (
+              <p className="rounded-xl bg-gray-50 px-4 py-5 text-center text-sm text-gray-400">
+                Esta cuenta no tiene pedidos asociados.
+              </p>
+            ) : (
+              (group.orders ?? []).map((order, index) => (
+                <OrderDetail key={order.id ?? index} order={order} />
+              ))
+            )}
           </div>
 
           {/* Pago ya procesado */}
