@@ -1,9 +1,34 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 
-export default function CategoryModal({ category, onSave, onClose }) {
+const ROLE_OPTIONS = [
+  { value: "PRODUCT", label: "Producto" },
+  { value: "ADD_ON", label: "Adicional" },
+];
+
+const MENU_ROLE_OPTIONS = [
+  { value: "NONE", label: "No participa en el menú" },
+  { value: "MAIN", label: "Plato de fondo" },
+  { value: "ENTRY", label: "Entrada" },
+];
+
+export default function CategoryModal({
+  category,
+  productTypes = [],
+  onSave,
+  onClose,
+}) {
   const [name, setName] = useState(category?.name ?? "");
+  const [typeId, setTypeId] = useState(
+    category?.type_id ?? category?.product_type?.id ?? ""
+  );
+  const [roleCode, setRoleCode] = useState(
+    category?.role_code ?? "PRODUCT"
+  );
+  const [menuRole, setMenuRole] = useState(
+    category?.menu_role ?? "NONE"
+  );
   const [allowAddons, setAllowAddons] = useState(
     category?.allow_addons ?? true
   );
@@ -11,24 +36,41 @@ export default function CategoryModal({ category, onSave, onClose }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  const handleSubmit = async () => {
+  useEffect(() => {
+    if (roleCode === "ADD_ON") {
+      setMenuRole("NONE");
+      setAllowAddons(false);
+    }
+  }, [roleCode]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError("");
+
     if (!name.trim()) {
-      setError("El nombre es requerido");
+      setError("Ingresa el nombre de la categoría.");
       return;
     }
 
-    setSaving(true);
-    setError("");
+    if (!typeId) {
+      setError("Selecciona un tipo de producto.");
+      return;
+    }
 
     try {
+      setSaving(true);
+
       await onSave({
         name: name.trim(),
-        allow_addons: allowAddons,
+        type_id: typeId,
+        role_code: roleCode,
+        menu_role: roleCode === "ADD_ON" ? "NONE" : menuRole,
+        allow_addons: roleCode === "ADD_ON" ? false : allowAddons,
       });
-    } catch (e) {
-      console.error("Error al guardar categoría:", e);
+    } catch (err) {
       setError(
-        e.response?.data?.detail || "Error al guardar la categoría."
+        err.response?.data?.detail ||
+        "No se pudo guardar la categoría."
       );
     } finally {
       setSaving(false);
@@ -36,84 +78,141 @@ export default function CategoryModal({ category, onSave, onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-      <div className="bg-white rounded-2xl shadow-xl p-6 w-full max-w-sm mx-4">
-        <div className="flex items-center justify-between mb-5">
-          <h3 className="text-lg font-bold text-gray-800">
-            {category ? "Editar categoría" : "Nueva categoría"}
-          </h3>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div className="w-full max-w-lg overflow-hidden rounded-xl bg-white shadow-xl">
+        <div className="flex items-center justify-between border-b px-6 py-4">
+          <div>
+            <h2 className="text-lg font-semibold text-gray-800">
+              {category ? "Editar categoría" : "Nueva categoría"}
+            </h2>
+            <p className="text-sm text-gray-500">
+              Configura el comportamiento de esta categoría.
+            </p>
+          </div>
 
           <button
+            type="button"
             onClick={onClose}
             disabled={saving}
-            className="text-gray-400 hover:text-gray-600"
+            className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
           >
             <X size={20} />
           </button>
         </div>
 
-        <div>
-          <label className="text-xs font-semibold text-gray-500 uppercase mb-1 block">
-            Nombre
-          </label>
+        <form onSubmit={handleSubmit} className="space-y-5 p-6">
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700">
+              Nombre de categoría
+            </label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Ej. Bebidas, Entradas, Platos de fondo"
+              maxLength={100}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            />
+          </div>
 
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              setError("");
-            }}
-            maxLength={100}
-            className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
-            placeholder="Ej: Bebidas"
-          />
-        </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700">
+              Tipo de producto
+            </label>
+            <select
+              value={typeId}
+              onChange={(e) => setTypeId(e.target.value)}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 outline-none focus:border-blue-500"
+            >
+              <option value="">Selecciona un tipo</option>
+              {productTypes.map((type) => (
+                <option key={type.id} value={type.id}>
+                  {type.name}
+                </option>
+              ))}
+            </select>
+          </div>
 
-        <div className="mt-5 border border-gray-200 rounded-xl p-4">
-          <label className="flex items-center justify-between cursor-pointer">
-            <div>
-              <p className="text-sm font-medium text-gray-700">
-                Permitir adicionales
-              </p>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700">
+              Rol de la categoría
+            </label>
+            <select
+              value={roleCode}
+              onChange={(e) => setRoleCode(e.target.value)}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 outline-none focus:border-blue-500"
+            >
+              {ROLE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
 
-              <p className="text-xs text-gray-400 mt-1">
-                Los productos de esta categoría podrán recibir extras.
-              </p>
-            </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700">
+              Participación en menú diario
+            </label>
+            <select
+              value={menuRole}
+              disabled={roleCode === "ADD_ON"}
+              onChange={(e) => setMenuRole(e.target.value)}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 outline-none focus:border-blue-500 disabled:bg-gray-100 disabled:text-gray-500"
+            >
+              {MENU_ROLE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
 
+          <label className="flex items-start gap-3 rounded-lg border border-gray-200 p-3">
             <input
               type="checkbox"
               checked={allowAddons}
+              disabled={roleCode === "ADD_ON"}
               onChange={(e) => setAllowAddons(e.target.checked)}
-              className="h-5 w-5 accent-orange-500"
+              className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600"
             />
+            <span>
+              <span className="block text-sm font-medium text-gray-700">
+                Permitir adicionales
+              </span>
+              <span className="block text-xs text-gray-500">
+                Permite agregar productos adicionales a los productos de esta categoría.
+              </span>
+            </span>
           </label>
-        </div>
 
-        {error && (
-          <p className="text-red-500 text-xs mt-2">
-            {error}
-          </p>
-        )}
+          {error && (
+            <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+              {Array.isArray(error)
+                ? error.map((item) => item.msg || item).join(", ")
+                : error}
+            </div>
+          )}
 
-        <div className="flex gap-3 mt-6">
-          <button
-            onClick={onClose}
-            disabled={saving}
-            className="flex-1 py-2.5 rounded-xl border border-gray-200 text-sm text-gray-600 hover:bg-gray-50 transition"
-          >
-            Cancelar
-          </button>
+          <div className="flex justify-end gap-3 border-t pt-4">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={saving}
+              className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
+            >
+              Cancelar
+            </button>
 
-          <button
-            onClick={handleSubmit}
-            disabled={saving}
-            className="flex-1 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-medium transition disabled:opacity-60"
-          >
-            {saving ? "Guardando..." : "Guardar"}
-          </button>
-        </div>
+            <button
+              type="submit"
+              disabled={saving || productTypes.length === 0}
+              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {saving ? "Guardando..." : "Guardar categoría"}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

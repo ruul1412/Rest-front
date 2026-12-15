@@ -22,17 +22,26 @@ export function useProducts() {
   const [productTypes, setProductTypes] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Filtros
+  // -----------------------------------------
+  // FILTROS
+  // -----------------------------------------
+
   const [categoryId, setCategoryId] = useState(null);
   const [isActive, setIsActive] = useState(null);
   const [isAvailable, setIsAvailable] = useState(null);
 
-  // Paginación
+  // -----------------------------------------
+  // PAGINACIÓN
+  // -----------------------------------------
+
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [total, setTotal] = useState(0);
 
-  // CARGAR PRODUCTOS
+  // -----------------------------------------
+  // CARGAR DATOS
+  // -----------------------------------------
+
   const load = useCallback(async (
     nextPage,
     nextPageSize,
@@ -55,7 +64,8 @@ export function useProducts() {
         getProductTypes(),
       ]);
 
-      // Si la página actual queda vacía, regresar a la anterior.
+      // Si la página actual queda vacía,
+      // regresar a la anterior.
       if (
         prodPayload.items.length === 0 &&
         nextPage > 1 &&
@@ -74,15 +84,19 @@ export function useProducts() {
 
       setProducts(prodPayload.items ?? []);
 
-      setTotal(Number(
-        prodPayload.total ?? prodPayload.items?.length ?? 0
-      ));
+      setTotal(
+        Number(
+          prodPayload.total ??
+          prodPayload.items?.length ??
+          0
+        )
+      );
 
       setPage(Number(prodPayload.page ?? nextPage));
 
-      setPageSize(Number(
-        prodPayload.page_size ?? nextPageSize
-      ));
+      setPageSize(
+        Number(prodPayload.page_size ?? nextPageSize)
+      );
 
       setCategories(catPayload.items ?? []);
       setProductTypes(typePayload ?? []);
@@ -115,49 +129,58 @@ export function useProducts() {
     load,
   ]);
 
-  // PRODUCTOS
+  // -----------------------------------------
+  // RECARGAR DATOS ACTUALES
+  // -----------------------------------------
 
-const create = async (data) => {
-  const createdProduct = await createProduct(data);
-
-  await load(
-    1,
-    pageSize,
-    categoryId,
-    isActive,
-    isAvailable
-  );
-
-  return createdProduct;
-};
-
-const update = async (id, data) => {
-  const updatedProduct = await updateProduct(id, data);
-
-  await load(
-    page,
-    pageSize,
-    categoryId,
-    isActive,
-    isAvailable
-  );
-
-  return updatedProduct;
-};
-
-  const remove = async (id) => {
-    await deleteProduct(id);
-
-    await load(
-      page,
+  const reload = useCallback(async (
+    nextPage = page
+  ) => {
+    return await load(
+      nextPage,
       pageSize,
       categoryId,
       isActive,
       isAvailable
     );
+  }, [
+    load,
+    page,
+    pageSize,
+    categoryId,
+    isActive,
+    isAvailable,
+  ]);
+
+  // -----------------------------------------
+  // PRODUCTOS
+  // -----------------------------------------
+
+  const create = async (data) => {
+    const createdProduct = await createProduct(data);
+
+    await reload(1);
+
+    return createdProduct;
   };
 
+  const update = async (id, data) => {
+    const updatedProduct = await updateProduct(id, data);
+
+    await reload();
+
+    return updatedProduct;
+  };
+
+  const remove = async (id) => {
+    await deleteProduct(id);
+
+    await reload();
+  };
+
+  // -----------------------------------------
   // VARIANTES
+  // -----------------------------------------
 
   const loadVariants = useCallback(async (productId) => {
     return await getVariants(productId);
@@ -183,6 +206,10 @@ const update = async (id, data) => {
     return await loadVariants(productId);
   };
 
+  // -----------------------------------------
+  // RETORNO
+  // -----------------------------------------
+
   return {
     products,
     categories,
@@ -206,12 +233,12 @@ const update = async (id, data) => {
     setPage,
     setPageSize,
 
-    // Operaciones de productos
+    // Productos
     create,
     update,
     remove,
 
-    // Operaciones de variantes
+    // Variantes
     loadVariants,
     addVariant,
     editVariant,
