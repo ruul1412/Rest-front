@@ -17,7 +17,9 @@ export default function CartItem({
 }) {
   const [showNote, setShowNote] = useState(!!item.notes);
 
-  const isMenu = item.sale_type === "menu";
+  // ── IDENTIFICAR PRODUCTO ──────────────────────────
+
+  const isMenu = Boolean(item.menu_slot_id);
 
   const entradasAsignadas = useMemo(
     () =>
@@ -32,6 +34,8 @@ export default function CartItem({
     0,
     item.quantity - entradasAsignadas
   );
+
+  // ── ADICIONALES ───────────────────────────────────
 
   const adicionales = item.adicionales ?? [];
 
@@ -50,12 +54,18 @@ export default function CartItem({
       )
   );
 
+  // El adicional se cobra por cada unidad del producto principal.
   const precioTotal =
-    Number(item.unit_price || 0) * Number(item.quantity || 0) +
-    adicionalesTotal;
+    (
+      Number(item.unit_price || 0) +
+      adicionalesTotal
+    ) * Number(item.quantity || 0);
+
+  // ── RENDER ────────────────────────────────────────
 
   return (
     <div className="py-2 border-b border-gray-100 last:border-0 space-y-1.5">
+
       {/* PRODUCTO */}
       <div className="space-y-1">
         <div className="min-w-0">
@@ -123,6 +133,7 @@ export default function CartItem({
         </span>
       </div>
 
+      {/* CAMPO DE NOTAS */}
       {showNote && (
         <input
           autoFocus
