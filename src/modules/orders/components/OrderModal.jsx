@@ -63,6 +63,7 @@ export default function OrderModal({
 
   const cartState = useOrderCart({
     menu,
+    nproducts,
     entries,
     adicionalProducts,
     isLlevar,
@@ -91,6 +92,9 @@ export default function OrderModal({
   // ── GUARDAR PEDIDO ────────────────────────────────
 
   const handleSave = async () => {
+    // Evitar doble envío.
+    if (saving) return;
+
     if (cart.length === 0) {
       setError("Agrega al menos un producto");
       return;
@@ -99,71 +103,125 @@ export default function OrderModal({
     setSaving(true);
     setError("");
 
-    const items = [];
+    try {
+      const items = [];
 
-    cart.forEach((i) => {
-      items.push({
-        product_id: i.product_id,
-        sale_type: i.sale_type,
-        quantity: i.quantity,
-        variant_id: i.variant_id ?? undefined,
-        menu_slot_id: i.menu_slot_id ?? undefined,
+      cart.forEach((item) => {
+        // Validar cantidad del producto.
+        const quantity = Number(item.quantity);
 
-        // Referencia de entrada cuando se agrega
-        // directamente desde la sección Entradas.
-        menu_entry_id: i.menu_entry_id ?? undefined,
+        if (!Number.isInteger(quantity) || quantity <= 0) {
+          throw new Error(
+            `Cantidad inválida para ${item.product_name}`
+          );
+        }
 
-        notes: i.notes || undefined,
+        // No permitir referencias simultáneas.
+        if (item.menu_slot_id && item.menu_entry_id) {
+          throw new Error(
+            `${item.product_name} no puede ser plato principal y entrada al mismo tiempo`
+          );
+        }
 
-        adicionales: (i.adicionales?.length ?? 0) > 0
-          ? i.adicionales.map((a) => ({
-              product_id: a.product_id,
-              quantity: a.quantity,
-            }))
-          : undefined,
-      });
+        // Validar adicionales.
+        const adicionales = item.adicionales?.length
+          ? item.adicionales.map((adicional) => {
+              const adicionalQuantity = Number(adicional.quantity);
 
-      // Entradas asignadas a los platos principales.
-      if (i.entryQtys) {
-        Object.entries(i.entryQtys).forEach(
-          ([entryId, qty]) => {
-            if (qty <= 0) return;
+              if (
+                !Number.isInteger(adicionalQuantity) ||
+                adicionalQuantity <= 0
+              ) {
+                throw new Error(
+                  `Cantidad inválida para el adicional ${adicional.product_name}`
+                );
+              }
 
-            const entry = entries.find(
-              (e) => e.id === entryId
-            );
+              return {
+                product_id: adicional.product_id,
+                quantity: adicionalQuantity,
+                notes: adicional.notes?.trim() || undefined,
+              };
+            })
+          : [];
 
-            if (entry) {
+        // Agregar producto principal.
+        items.push({
+          product_id: item.product_id,
+          quantity,
+          variant_id: item.variant_id ?? undefined,
+          menu_slot_id: item.menu_slot_id ?? undefined,
+          menu_entry_id: item.menu_entry_id ?? undefined,
+          notes: item.notes?.trim() || undefined,
+          adicionales,
+        });
+
+        // Entradas asignadas desde el plato principal.
+        if (item.entryQtys) {
+          Object.entries(item.entryQtys).forEach(
+            ([entryId, entryQuantity]) => {
+              const qty = Number(entryQuantity);
+
+              if (qty <= 0) return;
+
+              if (!Number.isInteger(qty)) {
+                throw new Error(
+                  "La cantidad de entradas debe ser un número entero"
+                );
+              }
+
+              const entry = entries.find(
+                (e) => e.id === entryId
+              );
+
+              if (!entry) {
+                throw new Error(
+                  "Una de las entradas seleccionadas ya no está disponible"
+                );
+              }
+
               items.push({
                 product_id: entry.product_id,
-                sale_type: "entrada",
                 quantity: qty,
                 menu_entry_id: entry.id,
-                parent_menu_slot_id: i.menu_slot_id,
               });
             }
-          }
+          );
+        }
+      });
+
+      // Validar cantidad de descartables.
+      const disposablesQty = Number(descFinal);
+
+      if (
+        !Number.isInteger(disposablesQty) ||
+        disposablesQty < 0
+      ) {
+        throw new Error(
+          "La cantidad de descartables no es válida"
         );
       }
-    });
 
-    try {
+      // Enviar pedido al backend.
       await onSave(group.id, {
         type: orderType,
         notes: null,
-        disposables_qty: descFinal,
+        disposables_qty: disposablesQty,
         items,
       });
 
       onClose();
+
     } catch (e) {
       const message =
         e.response?.data?.detail ??
         e.response?.data?.message ??
         e.response?.data?.errors?.[0] ??
+        e.message ??
         "Error al registrar la orden";
 
       setError(message);
+
     } finally {
       setSaving(false);
     }
@@ -464,6 +522,7 @@ export default function OrderModal({
                         <input
                           type="number"
                           min="0"
+                          step="1"
                           value={descFinal}
                           onChange={(e) => {
                             setDescMode("manual");
