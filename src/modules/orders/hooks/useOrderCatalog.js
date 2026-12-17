@@ -9,32 +9,36 @@ export default function useOrderCatalog({
   setActiveCat,
   searchTerm = "",
 }) {
-  // Solo ofrecer el menú cuando está activo.
   const menuIsActive = menu?.is_active === true;
 
-  // Entradas seleccionadas y activas para el menú del día.
+  // Entradas activas seleccionadas en el menú.
   const entries = useMemo(
     () =>
       menuIsActive
         ? (menu?.entries ?? []).filter(
-            (entry) => entry.is_active
+            (entry) => entry.is_active === true
           )
         : [],
     [menu, menuIsActive]
   );
 
-  // Productos principales seleccionados en los slots del menú.
-  const menuProductIds = useMemo(
+  // Slots disponibles del menú.
+  const availableSlots = useMemo(
     () =>
-      new Set(
-        menuIsActive
-          ? (menu?.slots ?? []).map((slot) => slot.product_id)
-          : []
-      ),
+      menuIsActive
+        ? (menu?.slots ?? []).filter(
+            (slot) => slot.is_available === true
+          )
+        : [],
     [menu, menuIsActive]
   );
 
-  // Platos principales: MAIN y seleccionados en el menú.
+  const menuProductIds = useMemo(
+    () => new Set(availableSlots.map((slot) => slot.product_id)),
+    [availableSlots]
+  );
+
+  // Productos principales seleccionados en slots disponibles.
   const menuProducts = useMemo(
     () =>
       products.filter(
@@ -46,7 +50,7 @@ export default function useOrderCatalog({
     [products, menuProductIds]
   );
 
-  // Entradas: ENTRY y seleccionadas para el día.
+  // Productos correspondientes a las entradas del menú.
   const entriesProducts = useMemo(() => {
     const entryProductIds = new Set(
       entries.map((entry) => entry.product_id)
@@ -60,7 +64,7 @@ export default function useOrderCatalog({
     );
   }, [products, entries]);
 
-  // Adicionales.
+  // Productos adicionales.
   const adicionalProducts = useMemo(
     () =>
       products.filter(
@@ -70,7 +74,6 @@ export default function useOrderCatalog({
   );
 
   // Productos de venta normal.
-  // MAIN y ENTRY nunca se clasifican como carta.
   const regularProducts = useMemo(
     () =>
       products.filter(
@@ -81,7 +84,7 @@ export default function useOrderCatalog({
     [products]
   );
 
-  // Catálogo general sin duplicados.
+  // Catálogo sin duplicados.
   const allCatalogProducts = useMemo(() => {
     const unique = new Map();
 
@@ -105,8 +108,6 @@ export default function useOrderCatalog({
   ]);
 
   // Categorías de navegación.
-  // No dependemos de nombres: menu_role y role_code
-  // determinan qué categorías aparecen.
   const catList = useMemo(() => {
     const categoryItems = categories
       .filter((category) => {
@@ -152,7 +153,7 @@ export default function useOrderCatalog({
     adicionalProducts,
   ]);
 
-  // Productos según categoría seleccionada.
+  // Productos de la categoría seleccionada.
   const categorizedProducts = useMemo(() => {
     let result;
 
@@ -198,14 +199,14 @@ export default function useOrderCatalog({
     searchTerm,
   ]);
 
-  // Cambiar de categoría si la actual deja de existir.
+  // Corregir categoría seleccionada si desaparece.
   useEffect(() => {
     if (!catList.some((category) => category.id === activeCat)) {
       setActiveCat(catList[0]?.id ?? "all");
     }
   }, [catList, activeCat, setActiveCat]);
 
-  // Identificar bebidas para su presentación visual.
+  // Identificar bebidas.
   const isBebidas = useMemo(() => {
     const category = categories.find(
       (item) => item.id === activeCat
@@ -219,6 +220,7 @@ export default function useOrderCatalog({
 
   return {
     entries,
+    availableSlots,
     menuProducts,
     entriesProducts,
     adicionalProducts,

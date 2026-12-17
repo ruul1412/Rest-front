@@ -1,64 +1,23 @@
 
 export const PRECIO_DESCARTABLE = 1.00;
 
-// ── TIPO DE VENTA ─────────────────────────────────────
+// ── PRECIOS ───────────────────────────────────────────
 
-export function getSaleType(product, menu) {
-  if (!product || product.role_code !== "PRODUCT") {
-    return null;
-  }
+export function getUnitPrice(product, variantId, menu) {
+  if (!product) return 0;
 
-  // Productos normales de carta.
-  if (product.menu_role === "NONE") {
-    return "carta";
-  }
-
-  // Platos principales: solo si están seleccionados en el menú.
   if (product.menu_role === "MAIN") {
     const slot = menu?.is_active
       ? menu.slots?.find(
           (s) =>
             s.product_id === product.id &&
-            s.is_available
+            s.is_available === true
         )
       : null;
 
-    return slot ? "menu" : null;
+    return slot ? Number(slot.menu_price) : 0;
   }
 
-  // Entradas: solo si están seleccionadas y activas.
-  if (product.menu_role === "ENTRY") {
-    const entry = menu?.is_active
-      ? menu.entries?.find(
-          (e) =>
-            e.product_id === product.id &&
-            e.is_active
-        )
-      : null;
-
-    return entry ? "entrada" : null;
-  }
-
-  return null;
-}
-
-// ── PRECIO DEL PRODUCTO ───────────────────────────────
-
-export function getUnitPrice(product, variantId, menu) {
-  if (!product) return 0;
-
-  // El precio del slot tiene prioridad para platos principales.
-  if (product.menu_role === "MAIN") {
-    const slot = menu?.slots?.find(
-      (s) => s.product_id === product.id
-    );
-
-    if (slot) {
-      return Number(slot.menu_price);
-    }
-  }
-
-  // Precio de variante.
   if (variantId) {
     const variant = product.variants?.find(
       (v) => v.id === variantId
@@ -75,73 +34,208 @@ export function getUnitPrice(product, variantId, menu) {
 // ── IDENTIFICADORES DEL MENÚ ──────────────────────────
 
 export function getMenuSlotId(product, menu) {
-  if (product?.menu_role !== "MAIN") {
+  if (!product || product.menu_role !== "MAIN") {
     return null;
   }
 
-  return (
-    menu?.slots?.find(
-      (s) => s.product_id === product.id
-    )?.id ?? null
+  if (!menu?.is_active) {
+    return null;
+  }
+
+  const slot = menu.slots?.find(
+    (s) =>
+      s.product_id === product.id &&
+      s.is_available === true
   );
+
+  return slot?.id ?? null;
 }
 
 export function getMenuEntryId(product, menu) {
-  if (product?.menu_role !== "ENTRY") {
+  if (!product || product.menu_role !== "ENTRY") {
     return null;
   }
 
-  return (
-    menu?.entries?.find(
-      (e) =>
-        e.product_id === product.id &&
-        e.is_active
-    )?.id ?? null
+  if (!menu?.is_active) {
+    return null;
+  }
+
+  const entry = menu.entries?.find(
+    (e) =>
+      e.product_id === product.id &&
+      e.is_active === true
   );
+
+  return entry?.id ?? null;
+}
+
+// ── CONTAR PLATOS PRINCIPALES ─────────────────────────
+
+export function calcMenuCount(cart) {
+  return cart.reduce(
+    (total, item) =>
+      total +
+      (item.menu_slot_id ? Number(item.quantity ?? 0) : 0),
+    0
+  );
+}
+
+// ── CALCULAR ENTRADAS GRATUITAS Y PAGADAS ─────────────
+
+export function calcEntryTotals(cart, entries, products) {
+  const menuCount = calcMenuCount(cart);
+
+  let entryCount = 0;
+  let freeRemaining = menuCount;
+  let freeTotal = 0;
+  let paidTotal = 0;
+
+  const details = [];
+
+  cart.forEach((item) => {
+    if (!item.entryQtys) return;
+
+    Object.entries(item.entryQtys).forEach(
+      ([entryId, rawQuantity]) => {
+        const quantity = Number(rawQuantity ?? 0);
+
+        if (quantity <= 0) return;
+
+        const entry = entries.find(
+          (e) => e.id === entryId
+        );
+
+        if (!entry) return;
+
+        const product = products.find(
+          (p) => p.id === entry.product_id
+        );
+
+        const unitPrice = Number(
+          product?.sale_price ?? 0
+        );
+
+        // Misma regla que aplica el backend.
+        const freeQuantity = Math.min(
+          Math.max(0, freeRemaining),
+          quantity
+        );
+
+        const paidQuantity = quantity - freeQuantity;
+
+        freeRemaining -= freeQuantity;
+        entryCount += quantity;
+
+        freeTotal += freeQuantity;
+        paidTotal += paidQuantity * unitPrice;
+
+        details.push({
+          entry_id: entry.id,
+          product_id: entry.product_id,
+          product_name: entry.product_name,
+          quantity,
+          unit_price: unitPrice,
+          free_quantity: freeQuantity,
+          paid_quantity: paidQuantity,
+          subtotal: paidQuantity * unitPrice,
+        });
+      }
+    );
+  });
+
+  return {
+    menuCount,
+    entryCount,
+    freeTotal,
+    paidTotal,
+    details,
+  };
 }
 
 // ── DESCARTABLES ──────────────────────────────────────
 
 export function calcDescartables(cart) {
-  let total = 0;
+  return cart.reduce((total, item) => {
+    const quantity = Number(item.quantity ?? 0);
 
-  cart.forEach((item) => {
-    if (item.sale_type === "menu") {
-      total += item.quantity * (item.soloSegundo ? 1 : 2);
-    } else if (item.sale_type === "carta") {
-      total += item.quantity;
+    if (item.menu_slot_id) {
+      const descartablesPorPlato = item.soloSegundo ? 1 : 2;
+
+      return total + quantity * descartablesPorPlato;
     }
-  });
 
-  return total;
+    if (item.menu_entry_id) {
+      return total;
+    }
+
+    if (item.role_code === "ADD_ON") {
+      return total;
+    }
+
+    return total + quantity;
+  }, 0);
 }
 
 // ── ADICIONALES ───────────────────────────────────────
 
-export function calcAdicionalesTotal(item) {
-  return (item.adicionales ?? []).reduce(
-    (total, adicional) =>
-      total +
-      Number(adicional.unit_price) * adicional.quantity,
-    0
-  );
+export function calcAdicionalesTotal(adicionales = []) {
+  return adicionales.reduce((total, adicional) => {
+    const price = Number(adicional.unit_price ?? 0);
+    const quantity = Number(adicional.quantity ?? 0);
+
+    return total + price * quantity;
+  }, 0);
 }
 
-// ── TOTALES DEL CARRITO ───────────────────────────────
+// ── SUBTOTAL DEL CARRITO ──────────────────────────────
 
-export function calcCartSubtotal(cart) {
-  return cart.reduce(
-    (total, item) =>
-      total +
-      Number(item.unit_price) * item.quantity +
-      calcAdicionalesTotal(item),
-    0
+export function calcCartSubtotal(cart, entries = [], products = []) {
+  const productsTotal = cart.reduce((total, item) => {
+    const price = Number(item.unit_price ?? 0);
+    const quantity = Number(item.quantity ?? 0);
+
+    const adicionalesTotal = calcAdicionalesTotal(
+      item.adicionales ?? []
+    );
+
+    return total + (price + adicionalesTotal) * quantity;
+  }, 0);
+
+  const entryTotals = calcEntryTotals(
+    cart,
+    entries,
+    products
   );
+
+  return productsTotal + entryTotals.paidTotal;
 }
+
+// ── TOTAL DE PRODUCTOS ────────────────────────────────
 
 export function calcTotalItems(cart) {
-  return cart.reduce(
-    (total, item) => total + item.quantity,
-    0
-  );
+  return cart.reduce((total, item) => {
+    const quantity = Number(item.quantity ?? 0);
+
+    const adicionales = (item.adicionales ?? []).reduce(
+      (sum, adicional) =>
+        sum + Number(adicional.quantity ?? 0) * quantity,
+      0
+    );
+
+    const entradas = Object.values(
+      item.entryQtys ?? {}
+    ).reduce(
+      (sum, entryQuantity) =>
+        sum + Number(entryQuantity ?? 0),
+      0
+    );
+
+    return total + quantity + adicionales + entradas;
+  }, 0);
+}
+
+// ── TOTAL DE DESCARTABLES ─────────────────────────────
+
+export function calcDescartablesTotal(cart) {
+  return calcDescartables(cart) * PRECIO_DESCARTABLE;
 }

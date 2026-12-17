@@ -2,7 +2,6 @@
 import { useMemo, useState } from "react";
 
 import {
-  getSaleType,
   getUnitPrice,
   getMenuSlotId,
   getMenuEntryId,
@@ -14,6 +13,7 @@ import {
 
 export default function useOrderCart({
   menu,
+  products = [],
   entries = [],
   adicionalProducts = [],
   isLlevar,
@@ -35,7 +35,7 @@ export default function useOrderCart({
     if (descMode === "propio") return 0;
 
     if (descMode === "manual") {
-      return Math.max(0, Number(descManual) || 0);
+      return Math.max(0, Math.floor(Number(descManual) || 0));
     }
 
     return descAuto;
@@ -46,40 +46,97 @@ export default function useOrderCart({
   const addToCart = (product, variantId) => {
     if (!product) return;
 
-    // Los adicionales tienen su propio tipo de venta.
-    const saleType =
-      product.role_code === "ADD_ON"
-        ? "adicional"
-        : getSaleType(product, menu);
+    if (product.is_available === false) return;
 
-    // Evitar productos MAIN o ENTRY no seleccionados hoy.
-    if (!saleType) return;
+    const isAdicional = product.role_code === "ADD_ON";
+    const isMain = product.menu_role === "MAIN";
+    const isEntry = product.menu_role === "ENTRY";
 
-    const slotId = getMenuSlotId(product, menu);
+    const hasVariants = product.type_code === "variants";
 
-    // Conservar la referencia de la entrada del menú.
-    const menuEntryId =
-      saleType === "entrada"
-        ? getMenuEntryId(product, menu)
-        : null;
+    if (hasVariants && !variantId) return;
+    if (!hasVariants && variantId) return;
 
-    if (saleType === "entrada" && !menuEntryId) {
+    // Los platos principales del menú no admiten variantes.
+    if (isMain && variantId) return;
+
+    const variant = hasVariants
+      ? product.variants?.find((v) => v.id === variantId)
+      : null;
+
+    if (hasVariants && !variant) return;
+
+    if (variant) {
+      if (variant.is_available === false) return;
+
+      if (
+        variant.has_stock &&
+        Number(variant.stock ?? 0) <= 0
+      ) {
+        return;
+      }
+    }
+
+    const slotId = isAdicional
+      ? null
+      : getMenuSlotId(product, menu);
+
+    const menuEntryId = isAdicional
+      ? null
+      : getMenuEntryId(product, menu);
+
+    // Validar plato principal.
+    if (isMain) {
+      if (!slotId) return;
+
+      const slot = menu?.slots?.find(
+        (s) => s.id === slotId
+      );
+
+      if (!slot || slot.is_available === false) return;
+
+      if (
+        slot.has_stock &&
+        Number(slot.stock_current ?? 0) <= 0
+      ) {
+        return;
+      }
+    }
+
+    // Validar entrada.
+    if (isEntry && !menuEntryId) return;
+
+    if (
+      !isAdicional &&
+      !["NONE", "MAIN", "ENTRY"].includes(product.menu_role)
+    ) {
       return;
     }
 
-    const unitPrice = getUnitPrice(
-      product,
-      variantId,
-      menu
+    const unitPrice = Number(
+      getUnitPrice(product, variantId, menu)
     );
 
-    const variant = product.variants?.find(
-      (v) => v.id === variantId
-    );
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+      return;
+    }
 
     const key = `${product.id}_${variantId ?? ""}`;
+    const isMenuProd = Boolean(slotId);
 
-    const isMenuProd = saleType === "menu";
+    let availableStock = null;
+
+    if (isMain) {
+      const slot = menu?.slots?.find(
+        (s) => s.id === slotId
+      );
+
+      if (slot?.has_stock) {
+        availableStock = Number(slot.stock_current ?? 0);
+      }
+    } else if (variant?.has_stock) {
+      availableStock = Number(variant.stock ?? 0);
+    }
 
     setCart((prev) => {
       const existing = prev.find(
@@ -87,6 +144,13 @@ export default function useOrderCart({
       );
 
       if (existing) {
+        if (
+          availableStock !== null &&
+          existing.quantity >= availableStock
+        ) {
+          return prev;
+        }
+
         return prev.map((item) =>
           item.key === key
             ? {
@@ -104,30 +168,30 @@ export default function useOrderCart({
           product_id: product.id,
           product_name: product.name,
 
+          role_code: product.role_code,
+          menu_role: product.menu_role,
+          type_code: product.type_code,
+
           variant_id: variantId ?? null,
           variant_name: variant?.name ?? null,
 
           menu_slot_id: slotId,
           menu_entry_id: menuEntryId,
 
-          sale_type: saleType,
           unit_price: unitPrice,
           quantity: 1,
           notes: "",
 
-          allow_addons:
-            product.allow_addons === true,
+          allow_addons: product.allow_addons === true,
 
           entryQtys: isMenuProd
             ? Object.fromEntries(
-                entries.map((entry) => [
-                  entry.id,
-                  0,
-                ])
+                entries.map((entry) => [entry.id, 0])
               )
             : undefined,
 
           soloSegundo: false,
+          adicionales: [],
         },
       ];
     });
@@ -135,15 +199,21 @@ export default function useOrderCart({
 
   // ── ACTUALIZAR CANTIDAD ────────────────────────────
 
-  const updateQty = (key, delta) =>
+  const updateQty = (key, delta) => {
+    const safeDelta = Number(delta);
+
+    if (!Number.isInteger(safeDelta)) return;
+
     setCart((prev) =>
       prev
         .map((item) => {
           if (item.key !== key) return item;
 
-          const newQuantity = item.quantity + delta;
+          const newQuantity = item.quantity + safeDelta;
 
-          if (newQuantity <= 0) return item;
+          if (newQuantity <= 0) {
+            return { ...item, quantity: 0 };
+          }
 
           let remaining = newQuantity;
 
@@ -152,7 +222,7 @@ export default function useOrderCart({
                 Object.entries(item.entryQtys).map(
                   ([entryId, quantity]) => {
                     const safeQty = Math.min(
-                      quantity,
+                      Number(quantity),
                       remaining
                     );
 
@@ -170,12 +240,9 @@ export default function useOrderCart({
             entryQtys: updatedEntryQtys,
           };
         })
-        .filter((item) => {
-          if (item.key !== key) return true;
-
-          return item.quantity + delta > 0;
-        })
+        .filter((item) => item.quantity > 0)
     );
+  };
 
   // ── NOTAS ──────────────────────────────────────────
 
@@ -188,7 +255,7 @@ export default function useOrderCart({
       )
     );
 
-  // ── ELIMINAR PRODUCTO ───────────────────────────────
+  // ── ELIMINAR PRODUCTO ──────────────────────────────
 
   const removeItem = (key) =>
     setCart((prev) =>
@@ -208,11 +275,11 @@ export default function useOrderCart({
 
   // ── ASIGNAR ENTRADAS ───────────────────────────────
 
-  const updateEntryQty = (
-    key,
-    entryId,
-    requestedQty
-  ) =>
+  const updateEntryQty = (key, entryId, requestedQty) => {
+    const requested = Number(requestedQty);
+
+    if (!Number.isInteger(requested)) return;
+
     setCart((prev) =>
       prev.map((item) => {
         if (item.key !== key) return item;
@@ -222,7 +289,8 @@ export default function useOrderCart({
         const assignedToOthers = Object.entries(current)
           .filter(([id]) => id !== entryId)
           .reduce(
-            (total, [, quantity]) => total + quantity,
+            (total, [, quantity]) =>
+              total + Number(quantity),
             0
           );
 
@@ -232,7 +300,7 @@ export default function useOrderCart({
         );
 
         const safeQty = Math.min(
-          Math.max(0, Number(requestedQty) || 0),
+          Math.max(0, requested),
           maxForThisEntry
         );
 
@@ -245,6 +313,7 @@ export default function useOrderCart({
         };
       })
     );
+  };
 
   // ── AGREGAR ADICIONAL ──────────────────────────────
 
@@ -252,6 +321,8 @@ export default function useOrderCart({
     setCart((prev) =>
       prev.map((item) => {
         if (item.key !== key) return item;
+
+        if (!item.allow_addons) return item;
 
         if (
           item.adicionales?.some(
@@ -267,6 +338,17 @@ export default function useOrderCart({
         );
 
         if (!product) return item;
+        if (product.is_available === false) return item;
+        if (product.role_code !== "ADD_ON") return item;
+
+        // El schema actual no permite variantes en adicionales anidados.
+        if (product.type_code !== "simple") return item;
+
+        const unitPrice = Number(product.sale_price);
+
+        if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+          return item;
+        }
 
         return {
           ...item,
@@ -276,7 +358,7 @@ export default function useOrderCart({
               product_id: product.id,
               product_name: product.name,
               quantity: 1,
-              unit_price: Number(product.sale_price),
+              unit_price: unitPrice,
             },
           ],
         };
@@ -285,18 +367,19 @@ export default function useOrderCart({
 
   // ── ACTUALIZAR CANTIDAD DE ADICIONAL ───────────────
 
-  const updateAdicionalQty = (
-    key,
-    productId,
-    qty
-  ) =>
+  const updateAdicionalQty = (key, productId, qty) => {
+    const requested = Number(qty);
+
+    if (!Number.isInteger(requested)) return;
+
     setCart((prev) =>
       prev.map((item) => {
         if (item.key !== key) return item;
 
         const list = item.adicionales ?? [];
+        const safeQty = Math.max(0, requested);
 
-        if (qty <= 0) {
+        if (safeQty === 0) {
           return {
             ...item,
             adicionales: list.filter(
@@ -310,18 +393,19 @@ export default function useOrderCart({
           ...item,
           adicionales: list.map((adicional) =>
             adicional.product_id === productId
-              ? { ...adicional, quantity: qty }
+              ? { ...adicional, quantity: safeQty }
               : adicional
           ),
         };
       })
     );
+  };
 
   // ── TOTALES ────────────────────────────────────────
 
   const subtotal = useMemo(
-    () => calcCartSubtotal(cart),
-    [cart]
+    () => calcCartSubtotal(cart, entries, products),
+    [cart, entries, products]
   );
 
   const totalDesc = useMemo(
