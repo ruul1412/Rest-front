@@ -137,7 +137,7 @@ function ItemsTable({ items = [] }) {
             <tr className="border-b border-gray-200 text-xs uppercase text-gray-400">
               <th className="px-3 py-2 font-semibold">Producto o plato</th>
               <th className="px-3 py-2 font-semibold">Variante</th>
-              <th className="px-3 py-2 font-semibold">Tipo de venta</th>
+              <th className="px-3 py-2 font-semibold">Categoría</th>
               <th className="px-3 py-2 text-right font-semibold">Cantidad</th>
               <th className="px-3 py-2 text-right font-semibold">Precio unitario</th>
               <th className="px-3 py-2 text-right font-semibold">Subtotal</th>
@@ -150,7 +150,7 @@ function ItemsTable({ items = [] }) {
                   {displayValue(item.product_name)}
                 </td>
                 <td className="px-3 py-3">{displayValue(item.variant_name)}</td>
-                <td className="px-3 py-3">{displayValue(item.sale_type)}</td>
+                <td className="px-3 py-3">{displayValue(item.category_name)}</td>
                 <td className="px-3 py-3 text-right">{formatQuantity(item.quantity)}</td>
                 <td className="px-3 py-3 text-right">{formatCurrency(item.unit_price)}</td>
                 <td className="px-3 py-3 text-right font-semibold text-gray-800">
@@ -172,8 +172,8 @@ function ItemsTable({ items = [] }) {
                 <dd className="mt-0.5 text-gray-700">{displayValue(item.variant_name)}</dd>
               </div>
               <div>
-                <dt className="text-gray-400">Tipo de venta</dt>
-                <dd className="mt-0.5 text-gray-700">{displayValue(item.sale_type)}</dd>
+                <dt className="text-gray-400">Categoría</dt>
+                <dd className="mt-0.5 text-gray-700">{displayValue(item.category_name)}</dd>
               </div>
               <div>
                 <dt className="text-gray-400">Cantidad</dt>

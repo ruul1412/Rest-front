@@ -16,11 +16,14 @@ export default function CardTopProductos({ products = [], loading, title = "Top 
         ) : (
           <div className="space-y-3">
             {products.map((p, i) => (
-              <div key={`${p.product_id}-${p.sale_type}`} className="flex items-center gap-3">
+              <div key={`${p.product_id}-${p.category_name}`} className="flex items-center gap-3">
                 <span className="text-xs font-semibold text-gray-400 w-5 text-right">{i + 1}</span>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between mb-1">
-                    <span className="text-sm text-gray-700 truncate">{p.product_name}</span>
+                    <div className="min-w-0">
+                      <span className="block truncate text-sm text-gray-700">{p.product_name}</span>
+                      <span className="block truncate text-xs text-gray-400">{p.category_name}</span>
+                    </div>
                     <span className="text-xs text-gray-400 shrink-0 ml-2">
                       {p.quantity} · S/ {Number(p.total).toFixed(2)}
                     </span>

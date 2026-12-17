@@ -64,7 +64,7 @@ function OrderDetail({ order }) {
               <tr className="border-b border-gray-200 text-xs uppercase text-gray-400">
                 <th className="px-2 py-2 font-semibold">Producto</th>
                 <th className="px-2 py-2 font-semibold">Variante</th>
-                <th className="px-2 py-2 font-semibold">Tipo de venta</th>
+                <th className="px-2 py-2 font-semibold">Categoría</th>
                 <th className="px-2 py-2 text-right font-semibold">Cantidad</th>
                 <th className="px-2 py-2 text-right font-semibold">Precio unitario</th>
                 <th className="px-2 py-2 text-right font-semibold">Subtotal</th>
@@ -77,7 +77,7 @@ function OrderDetail({ order }) {
                     {displayValue(item.product_name)}
                   </td>
                   <td className="px-2 py-3">{displayValue(item.variant_name)}</td>
-                  <td className="px-2 py-3">{displayValue(item.sale_type)}</td>
+                  <td className="px-2 py-3">{displayValue(item.category_name)}</td>
                   <td className="px-2 py-3 text-right">{displayValue(item.quantity)}</td>
                   <td className="px-2 py-3 text-right">{formatCurrency(item.unit_price)}</td>
                   <td className="px-2 py-3 text-right font-semibold text-gray-800">
