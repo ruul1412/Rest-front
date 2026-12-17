@@ -1,7 +1,7 @@
 
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Building2, MapPin, LogOut } from "lucide-react";
+import { Building2, MapPin, LogOut, Loader2 } from "lucide-react";
 
 import { useAuth } from "../hook/useAuth";
 import { getRedirectByUser } from "../../../shared/config/accessControl";
@@ -20,10 +20,10 @@ export default function SelectBranchPage() {
 
   // Si no existe una selección pendiente, regresar al login
   useEffect(() => {
-    if (!branchSelection) {
+    if (!branchSelection && selectedId === null) {
       navigate("/auth/login", { replace: true });
     }
-  }, [branchSelection, navigate]);
+  }, [branchSelection, navigate, selectedId]);
 
   if (!branchSelection) return null;
 
@@ -122,7 +122,12 @@ export default function SelectBranchPage() {
                 </div>
 
                 <span className="text-sm font-semibold text-[#B77C36]">
-                  {isLoading ? "Ingresando..." : "Ingresar"}
+                  {isLoading ? (
+                    <span className="inline-flex items-center gap-2" role="status">
+                      <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                      Ingresando...
+                    </span>
+                  ) : "Ingresar"}
                 </span>
               </button>
             );

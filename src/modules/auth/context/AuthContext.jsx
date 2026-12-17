@@ -124,11 +124,10 @@ export function AuthProvider({ children }) {
 
     localStorage.setItem("token", response.access_token);
 
-    setBranchSelection(null);
-
     const userData = await getMe();
     setUser(userData);
     await loadAccessiblePages();
+    setBranchSelection(null);
 
     return userData;
   };

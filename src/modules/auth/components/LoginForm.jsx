@@ -1,7 +1,7 @@
 
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Mail, Lock, Eye, EyeOff, LogIn } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, LogIn, Loader2 } from "lucide-react";
 
 import { useAuth } from "../hook/useAuth";
 import { getRedirectByUser } from "../../../shared/config/accessControl";
@@ -134,7 +134,10 @@ export default function LoginForm() {
           className="w-full flex items-center justify-center gap-3 bg-[#C58B42] hover:bg-[#B77C36] text-white font-semibold text-[15px] py-4 rounded-lg shadow-sm transition-all duration-200 hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {loading ? (
-            "Ingresando..."
+            <>
+              <Loader2 size={20} className="animate-spin" aria-hidden="true" />
+              <span role="status">Ingresando...</span>
+            </>
           ) : (
             <>
               <LogIn size={20} />
