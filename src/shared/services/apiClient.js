@@ -151,7 +151,10 @@ api.interceptors.response.use(
   (response) => {
     const payload = response?.data;
 
-    if (isCrudMutation(response?.config)) {
+    if (
+      isCrudMutation(response?.config) &&
+      !response.config?.suppressCrudPopup
+    ) {
       const method = response.config.method.toLowerCase();
 
       dispatchCrudPopup({
@@ -173,6 +176,7 @@ api.interceptors.response.use(
     // Notificaciones de errores en operaciones CRUD
     if (
       isCrudMutation(error?.config) &&
+      !error.config?.suppressCrudPopup &&
       error.response?.status !== 401
     ) {
       const message = payload

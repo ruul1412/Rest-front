@@ -6,6 +6,7 @@ import GroupCard, { calcTotal, minutesAgo, WAIT_WARN_MIN } from "../components/G
 import PaymentModal from "../components/PaymentModal";
 import { usePayments } from "../hooks/usePayments";
 import { usePaymentsReport } from "../hooks/usePaymentsReport";
+import { printGroupOrder, printGroupReceipt } from "../services/paymentService";
 
 const currencyFormatter = new Intl.NumberFormat("es-PE", {
   style: "currency",
@@ -71,6 +72,23 @@ function errorMessage(error) {
     error?.response?.data?.message ??
     error?.message ??
     "No se pudo cargar el reporte de pagos.";
+}
+
+function printErrorMessage(error) {
+  const message = error?.response?.data?.detail ??
+    error?.response?.data?.message ??
+    error?.response?.data?.error ??
+    error?.message;
+
+  return typeof message === "string" && message.trim()
+    ? message
+    : "No se pudo imprimir. Inténtalo nuevamente.";
+}
+
+function showPrintNotice(type, message) {
+  window.dispatchEvent(
+    new CustomEvent("rest-front:crud-popup", { detail: { type, message } })
+  );
 }
 
 function SummaryCard({ icon: Icon, label, value, detail }) {
@@ -363,6 +381,7 @@ function PaymentCollectionSection() {
   const [selectedTotal, setSelectedTotal] = useState(0);
   const [existingPayment, setExistingPayment] = useState(null);
   const [loadingPayment, setLoadingPayment] = useState(false);
+  const [printingGroup, setPrintingGroup] = useState(null);
 
   const filtered = useMemo(() => {
     const base = filter ? groups.filter((group) => group.status === filter) : groups;
@@ -402,6 +421,30 @@ function PaymentCollectionSection() {
     setSelectedTotal(0);
     setExistingPayment(null);
     reload();
+  };
+
+  const handlePrint = async (groupId, kind) => {
+    setPrintingGroup({ groupId, kind });
+    const label = kind === "order" ? "detalle" : "boleta";
+
+    try {
+      const response = kind === "order"
+        ? await printGroupOrder(groupId)
+        : await printGroupReceipt(groupId);
+
+      if (response?.success === false) {
+        throw new Error(response.message ?? response.detail ?? `No se pudo imprimir el ${label}.`);
+      }
+
+      showPrintNotice(
+        "success",
+        response?.message ?? response?.data?.message ?? `El ${label} se envió a imprimir correctamente.`
+      );
+    } catch (error) {
+      showPrintNotice("error", printErrorMessage(error));
+    } finally {
+      setPrintingGroup(null);
+    }
   };
 
   const handleClose = () => {
@@ -459,7 +502,13 @@ function PaymentCollectionSection() {
       ) : (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {pagedGroups.map((group) => (
-            <GroupCard key={group.id} group={group} onSelect={handleSelect} />
+            <GroupCard
+              key={group.id}
+              group={group}
+              onSelect={handleSelect}
+              onPrint={handlePrint}
+              printing={Boolean(printingGroup)}
+            />
           ))}
         </div>
       )}

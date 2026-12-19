@@ -1,4 +1,10 @@
-import { UtensilsCrossed, ShoppingBag, CheckCircle, Clock, CreditCard } from "lucide-react";
+import {
+  UtensilsCrossed,
+  ShoppingBag,
+  CreditCard,
+  Printer,
+  ReceiptText,
+} from "lucide-react";
 
 export const WAIT_WARN_MIN = 30;
 
@@ -25,7 +31,7 @@ export function formatTime(minutes) {
     : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
-export default function GroupCard({ group, onSelect }) {
+export default function GroupCard({ group, onSelect, onPrint, printing }) {
   const total        = calcTotal(group.orders);
   const activeOrders = (group.orders ?? []).filter(o => o.status !== "cancelado");
   const allDelivered = activeOrders.length > 0 && activeOrders.every(o => o.status === "entregado");
@@ -69,8 +75,7 @@ export default function GroupCard({ group, onSelect }) {
   else              badgeLabel = `${activeOrders.length} orden${activeOrders.length !== 1 ? "es" : ""}`;
 
   return (
-    <button
-      onClick={() => onSelect(group, total)}
+    <div
       className={`
         relative w-full rounded-2xl border shadow-sm
         flex flex-col items-center justify-between gap-2 p-4 pt-6 pb-4
@@ -82,43 +87,70 @@ export default function GroupCard({ group, onSelect }) {
       {/* Punto de estado — esquina superior derecha */}
       <span className={`absolute top-3 right-3 w-2.5 h-2.5 rounded-full ${dotColor}`} />
 
-      {/* Ícono */}
-      <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${iconBg}`}>
-        {isMesa
-          ? <UtensilsCrossed size={22} className={iconColor} />
-          : <ShoppingBag     size={22} className={iconColor} />
-        }
-      </div>
+      <button
+        type="button"
+        onClick={() => onSelect(group, total)}
+        className="flex w-full flex-col items-center gap-2"
+      >
+        {/* Ícono */}
+        <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${iconBg}`}>
+          {isMesa
+            ? <UtensilsCrossed size={22} className={iconColor} />
+            : <ShoppingBag     size={22} className={iconColor} />
+          }
+        </div>
 
-      {/* Nombre */}
-      <div className="text-center w-full">
-        {isMesa && (
-          <p className={`text-lg font-bold leading-tight ${nameColor}`}>
-            Mesa {group.table_number}
+        {/* Nombre */}
+        <div className="w-full text-center">
+          {isMesa && (
+            <p className={`text-lg font-bold leading-tight ${nameColor}`}>
+              Mesa {group.table_number}
+            </p>
+          )}
+          <p className="w-full truncate px-1 text-sm font-medium text-gray-600">
+            {group.customer_name}
           </p>
-        )}
-        <p className="text-sm text-gray-600 font-medium truncate w-full px-1">
-          {group.customer_name}
+        </div>
+
+        {/* Total */}
+        <p className={`text-lg font-bold ${totalColor}`}>
+          S/ {total.toFixed(2)}
         </p>
+
+        {/* Sub-label */}
+        <p className="text-[11px] text-gray-400">{badgeLabel}</p>
+
+        {/* Botón Cobrar */}
+        <span className={`
+          w-full flex items-center justify-center gap-1.5
+          py-2 rounded-xl text-xs font-bold text-white transition
+          ${btnBg}
+        `}>
+          <CreditCard size={13} />
+          Cobrar
+        </span>
+      </button>
+
+      <div className="grid w-full grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => onPrint(group.id, "order")}
+          disabled={printing}
+          className="flex min-h-10 items-center justify-center gap-1 rounded-xl border border-gray-200 bg-white px-2 py-2 text-[11px] font-semibold text-gray-600 transition hover:border-orange-200 hover:text-orange-600 disabled:cursor-wait disabled:opacity-60"
+        >
+          <Printer size={13} />
+          Imprimir detalle
+        </button>
+        <button
+          type="button"
+          onClick={() => onPrint(group.id, "receipt")}
+          disabled={printing}
+          className="flex min-h-10 items-center justify-center gap-1 rounded-xl border border-gray-200 bg-white px-2 py-2 text-[11px] font-semibold text-gray-600 transition hover:border-orange-200 hover:text-orange-600 disabled:cursor-wait disabled:opacity-60"
+        >
+          <ReceiptText size={13} />
+          Imprimir boleta
+        </button>
       </div>
-
-      {/* Total */}
-      <p className={`text-lg font-bold ${totalColor}`}>
-        S/ {total.toFixed(2)}
-      </p>
-
-      {/* Sub-label */}
-      <p className="text-[11px] text-gray-400">{badgeLabel}</p>
-
-      {/* Botón Cobrar */}
-      <span className={`
-        w-full flex items-center justify-center gap-1.5
-        py-2 rounded-xl text-xs font-bold text-white transition
-        ${btnBg}
-      `}>
-        <CreditCard size={13} />
-        Cobrar
-      </span>
-    </button>
+    </div>
   );
 }
