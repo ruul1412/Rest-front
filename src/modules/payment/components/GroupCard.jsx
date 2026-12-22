@@ -131,25 +131,27 @@ export default function GroupCard({ group, onSelect, onPrint, printing }) {
         </span>
       </button>
 
-      <div className="grid w-full grid-cols-2 gap-2">
+      <div className={`grid w-full gap-2 ${group.status === "cerrado" ? "grid-cols-2" : "grid-cols-1"}`}>
         <button
           type="button"
-          onClick={() => onPrint(group.id, "order")}
+          onClick={() => onPrint(group, "order")}
           disabled={printing}
           className="flex min-h-10 items-center justify-center gap-1 rounded-xl border border-gray-200 bg-white px-2 py-2 text-[11px] font-semibold text-gray-600 transition hover:border-orange-200 hover:text-orange-600 disabled:cursor-wait disabled:opacity-60"
         >
           <Printer size={13} />
           Imprimir detalle
         </button>
-        <button
-          type="button"
-          onClick={() => onPrint(group.id, "receipt")}
-          disabled={printing}
-          className="flex min-h-10 items-center justify-center gap-1 rounded-xl border border-gray-200 bg-white px-2 py-2 text-[11px] font-semibold text-gray-600 transition hover:border-orange-200 hover:text-orange-600 disabled:cursor-wait disabled:opacity-60"
-        >
-          <ReceiptText size={13} />
-          Imprimir boleta
-        </button>
+        {group.status === "cerrado" && (
+          <button
+            type="button"
+            onClick={() => onPrint(group, "receipt")}
+            disabled={printing}
+            className="flex min-h-10 items-center justify-center gap-1 rounded-xl border border-gray-200 bg-white px-2 py-2 text-[11px] font-semibold text-gray-600 transition hover:border-orange-200 hover:text-orange-600 disabled:cursor-wait disabled:opacity-60"
+          >
+            <ReceiptText size={13} />
+            Imprimir boleta
+          </button>
+        )}
       </div>
     </div>
   );

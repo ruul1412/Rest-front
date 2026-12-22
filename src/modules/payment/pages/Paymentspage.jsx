@@ -6,7 +6,13 @@ import GroupCard, { calcTotal, minutesAgo, WAIT_WARN_MIN } from "../components/G
 import PaymentModal from "../components/PaymentModal";
 import { usePayments } from "../hooks/usePayments";
 import { usePaymentsReport } from "../hooks/usePaymentsReport";
-import { printGroupOrder, printGroupReceipt } from "../services/paymentService";
+import {
+  getGroupOrderPdf,
+  getPaymentByGroup,
+  getPaymentReceiptPdf,
+  printGroupOrder,
+  printPaymentReceipt,
+} from "../services/paymentService";
 
 const currencyFormatter = new Intl.NumberFormat("es-PE", {
   style: "currency",
@@ -74,20 +80,117 @@ function errorMessage(error) {
     "No se pudo cargar el reporte de pagos.";
 }
 
-function printErrorMessage(error) {
-  const message = error?.response?.data?.detail ??
-    error?.response?.data?.message ??
-    error?.response?.data?.error ??
+async function printErrorMessage(error) {
+  let payload = error?.response?.data;
+
+  if (payload instanceof Blob) {
+    const text = await payload.text();
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      if (text.trim()) return text;
+    }
+  }
+
+  const message = payload?.detail ??
+    payload?.message ??
+    payload?.msg ??
+    payload?.error ??
+    payload?.errors ??
+    payload?.data?.detail ??
+    payload?.data?.message ??
+    payload?.data?.error ??
+    (typeof payload === "string" ? payload : undefined) ??
     error?.message;
 
   return typeof message === "string" && message.trim()
     ? message
-    : "No se pudo imprimir. Inténtalo nuevamente.";
+    : error?.response?.status
+      ? `Error HTTP ${error.response.status}.`
+      : "Error inesperado.";
 }
 
 function showPrintNotice(type, message) {
   window.dispatchEvent(
     new CustomEvent("rest-front:crud-popup", { detail: { type, message } })
+  );
+}
+
+function isUuid(value) {
+  return typeof value === "string" &&
+    /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
+}
+
+function httpStatusLabel(error) {
+  return error?.response?.status
+    ? `HTTP ${error.response.status}`
+    : "sin respuesta HTTP";
+}
+
+async function printAndDownload({ label, printPath, pdfPath, fileName, print, fetchPdf }) {
+  let printResponse;
+  let printError;
+
+  try {
+    printResponse = await print();
+    if (printResponse?.success === false) {
+      throw new Error(
+        printResponse.message ??
+          printResponse.detail ??
+          `No se pudo imprimir el ${label}.`
+      );
+    }
+  } catch (error) {
+    printError = error;
+  }
+
+  let pdfError;
+  try {
+    const { blob: pdf, contentType } = await fetchPdf();
+
+    if (!(pdf instanceof Blob) || pdf.size === 0) {
+      throw new Error("La API devolvió un PDF vacío o inválido.");
+    }
+
+    if (contentType.toLowerCase().includes("json") || pdf.type.includes("json")) {
+      throw new Error(await printErrorMessage({ response: { data: pdf } }));
+    }
+
+    if (!contentType.toLowerCase().startsWith("application/pdf")) {
+      throw new Error(
+        `La API devolvió Content-Type "${contentType || "desconocido"}"; se esperaba application/pdf.`
+      );
+    }
+
+    const pdfUrl = URL.createObjectURL(pdf);
+    const downloadLink = document.createElement("a");
+    downloadLink.href = pdfUrl;
+    downloadLink.download = fileName;
+    downloadLink.style.display = "none";
+    try {
+      document.body.appendChild(downloadLink);
+      downloadLink.click();
+      window.setTimeout(() => URL.revokeObjectURL(pdfUrl), 60_000);
+    } catch (error) {
+      URL.revokeObjectURL(pdfUrl);
+      throw error;
+    } finally {
+      downloadLink.remove();
+    }
+  } catch (error) {
+    pdfError = error;
+  }
+
+  const printStatus = printError
+    ? `Impresión: falló (POST ${printPath}; ${httpStatusLabel(printError)}; ${await printErrorMessage(printError)}).`
+    : `Impresión: enviada correctamente (POST ${printPath}${printResponse?.message ? `; ${printResponse.message}` : ""}).`;
+  const pdfStatus = pdfError
+    ? `Descarga del PDF: falló (GET ${pdfPath}; ${httpStatusLabel(pdfError)}; ${await printErrorMessage(pdfError)}).`
+    : `Descarga del PDF: iniciada correctamente (GET ${pdfPath}; Content-Type: application/pdf; ${fileName}).`;
+
+  showPrintNotice(
+    printError || pdfError ? "error" : "success",
+    `${printStatus} ${pdfStatus}`
   );
 }
 
@@ -423,25 +526,67 @@ function PaymentCollectionSection() {
     reload();
   };
 
-  const handlePrint = async (groupId, kind) => {
-    setPrintingGroup({ groupId, kind });
-    const label = kind === "order" ? "detalle" : "boleta";
+  const handlePrint = async (group, kind) => {
+    const groupId = group?.id;
+    if (!isUuid(groupId)) {
+      showPrintNotice("error", "No se puede imprimir: el ID del grupo no es un UUID válido.");
+      return;
+    }
+
+    setPrintingGroup(groupId);
+    const isOrder = kind === "order";
 
     try {
-      const response = kind === "order"
-        ? await printGroupOrder(groupId)
-        : await printGroupReceipt(groupId);
-
-      if (response?.success === false) {
-        throw new Error(response.message ?? response.detail ?? `No se pudo imprimir el ${label}.`);
+      if (isOrder) {
+        const printPath = `/payments/groups/${groupId}/print-order`;
+        await printAndDownload({
+          label: "detalle",
+          printPath,
+          pdfPath: `${printPath}/pdf`,
+          fileName: `detalle-${groupId}.pdf`,
+          print: () => printGroupOrder(groupId),
+          fetchPdf: () => getGroupOrderPdf(groupId),
+        });
+        return;
       }
 
-      showPrintNotice(
-        "success",
-        response?.message ?? response?.data?.message ?? `El ${label} se envió a imprimir correctamente.`
-      );
-    } catch (error) {
-      showPrintNotice("error", printErrorMessage(error));
+      let payment;
+      try {
+        payment = await getPaymentByGroup(groupId);
+      } catch (error) {
+        showPrintNotice(
+          "error",
+          `Boleta no disponible: ${await printErrorMessage(error)}`
+        );
+        return;
+      }
+
+      if (payment?.status !== "pagado") {
+        showPrintNotice(
+          "error",
+          `Boleta no disponible: el pago debe estar confirmado${payment?.status ? ` (estado: ${payment.status})` : ""}.`
+        );
+        return;
+      }
+
+      const paymentId = payment.id;
+      if (!isUuid(paymentId)) {
+        showPrintNotice(
+          "error",
+          "Boleta no disponible: la API no devolvió un ID de pago UUID válido."
+        );
+        return;
+      }
+
+      const printPath = `/payments/${paymentId}/print-receipt`;
+      await printAndDownload({
+        label: "boleta",
+        printPath,
+        pdfPath: `${printPath}/pdf`,
+        fileName: `boleta-${paymentId}.pdf`,
+        print: () => printPaymentReceipt(paymentId),
+        fetchPdf: () => getPaymentReceiptPdf(paymentId),
+      });
     } finally {
       setPrintingGroup(null);
     }
@@ -575,7 +720,13 @@ function PaymentCollectionSection() {
   );
 }
 
-function PaymentList({ payments, tableNames, onSelect }) {
+function PaymentList({
+  payments,
+  tableNames,
+  onSelect,
+  onPrintReceipt,
+  printingReceiptId,
+}) {
   return (
     <>
       <div className="hidden overflow-x-auto md:block">
@@ -587,7 +738,7 @@ function PaymentList({ payments, tableNames, onSelect }) {
               <th className="px-4 py-3 font-semibold">Mesa</th>
               <th className="px-4 py-3 text-right font-semibold">Monto pagado</th>
               <th className="px-4 py-3 font-semibold">Pago</th>
-              <th className="w-10 px-2 py-3" />
+              <th className="px-2 py-3 font-semibold">Acciones</th>
             </tr>
           </thead>
           <tbody>
@@ -610,13 +761,23 @@ function PaymentList({ payments, tableNames, onSelect }) {
                     #{shortId(payment.payment_id)}
                   </td>
                   <td className="px-2 py-4">
-                    <button
-                      type="button"
-                      onClick={() => onSelect(payment.payment_id)}
-                      className="rounded-xl border border-orange-200 px-3 py-2 text-xs font-semibold text-orange-600 transition hover:bg-orange-50"
-                    >
-                      Ver detalle
-                    </button>
+                    <div className="flex items-center gap-2 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => onSelect(payment.payment_id)}
+                        className="rounded-xl border border-orange-200 px-3 py-2 text-xs font-semibold text-orange-600 transition hover:bg-orange-50"
+                      >
+                        Ver detalle
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onPrintReceipt(payment)}
+                        disabled={Boolean(printingReceiptId)}
+                        className="rounded-xl border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-600 transition hover:border-orange-200 hover:text-orange-600 disabled:cursor-wait disabled:opacity-60"
+                      >
+                        Imprimir boleta
+                      </button>
+                    </div>
                   </td>
               </tr>
             ))}
@@ -644,13 +805,23 @@ function PaymentList({ payments, tableNames, onSelect }) {
                 <span>{formatDateTime(payment.pagado_at)}</span>
                 <span>{formatTableName(payment.table_id, tableNames)}</span>
               </div>
-              <button
-                type="button"
-                onClick={() => onSelect(payment.payment_id)}
-                className="mt-4 w-full rounded-xl border border-orange-200 px-3 py-2 text-xs font-semibold text-orange-600 transition hover:bg-orange-50"
-              >
-                Ver detalle
-              </button>
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => onSelect(payment.payment_id)}
+                  className="rounded-xl border border-orange-200 px-3 py-2 text-xs font-semibold text-orange-600 transition hover:bg-orange-50"
+                >
+                  Ver detalle
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onPrintReceipt(payment)}
+                  disabled={Boolean(printingReceiptId)}
+                  className="rounded-xl border border-gray-200 px-2 py-2 text-xs font-semibold text-gray-600 transition hover:border-orange-200 hover:text-orange-600 disabled:cursor-wait disabled:opacity-60"
+                >
+                  Imprimir boleta
+                </button>
+              </div>
             </div>
           );
         })}
@@ -665,6 +836,7 @@ export default function PaymentsPage() {
   const [preset, setPreset] = useState("hoy");
   const [activeSection, setActiveSection] = useState("cobrar");
   const [selectedPaymentId, setSelectedPaymentId] = useState(null);
+  const [printingReceiptId, setPrintingReceiptId] = useState(null);
   const {
     report,
     tableNames,
@@ -690,6 +862,32 @@ export default function PaymentsPage() {
   };
 
   const handleSelectPayment = (paymentId) => setSelectedPaymentId(paymentId);
+
+  const handlePrintReportReceipt = async (payment) => {
+    const paymentId = payment?.payment_id;
+    if (!isUuid(paymentId)) {
+      showPrintNotice(
+        "error",
+        "No se puede imprimir la boleta: el ID del pago no es un UUID válido."
+      );
+      return;
+    }
+
+    setPrintingReceiptId(paymentId);
+    const printPath = `/payments/${paymentId}/print-receipt`;
+    try {
+      await printAndDownload({
+        label: "boleta",
+        printPath,
+        pdfPath: `${printPath}/pdf`,
+        fileName: `boleta-${paymentId}.pdf`,
+        print: () => printPaymentReceipt(paymentId),
+        fetchPdf: () => getPaymentReceiptPdf(paymentId),
+      });
+    } finally {
+      setPrintingReceiptId(null);
+    }
+  };
 
   return (
     <div className="mx-auto w-full px-4 py-6 sm:px-6 lg:px-10">
@@ -793,6 +991,8 @@ export default function PaymentsPage() {
                 payments={payments}
                 tableNames={tableNames}
                 onSelect={handleSelectPayment}
+                onPrintReceipt={handlePrintReportReceipt}
+                printingReceiptId={printingReceiptId}
               />
             )}
           </section>
